@@ -31,11 +31,7 @@ dialog?.addEventListener('click', (event) => {
 });
 dialog?.addEventListener('close', () => document.body.classList.remove('dialog-open'));
 
-form?.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const status = form.querySelector('.form-status');
-  status.textContent = 'Solicitud preparada. El envío se activará al conectar el canal de atención.';
-});
+form?.addEventListener('submit',async event=>{event.preventDefault();const status=form.querySelector('.form-status');try{const res=await fetch('/api/assistance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const obj=await res.json();if(!res.ok)throw new Error(obj.error||'No se pudo registrar');status.textContent='Solicitud registrada: '+obj.id;form.reset();}catch(e){status.textContent=e.message;}});
 
 let toastTimer;
 function showToast(message) {

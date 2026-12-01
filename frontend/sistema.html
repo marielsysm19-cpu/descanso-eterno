@@ -14,7 +14,8 @@
     <style>[hidden]{display:none!important}</style>
   </head>
   <body>
-    <div class="app-shell" id="app-shell">
+    <section id="login-screen" class="integration-login"><div class="login-brand"><p>Descanso Eterno</p><h1>Organización y cuidado en cada servicio.</h1><p>Un espacio central para acompañar a las familias y coordinar servicios.</p></div><div class="login-body"><a href="index.html">← Volver al sitio público</a><h1>Bienvenido al sistema</h1><p>Acceso del personal</p><form id="login-form"><label>Correo electrónico<input id="login-email" type="email" autocomplete="username" required></label><label>Contraseña<input id="login-password" type="password" autocomplete="current-password" required></label><button class="primary-button" type="submit">Ingresar</button><p id="login-error" role="alert"></p></form></div></section>
+<div class="app-shell" id="app-shell" hidden>
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand"><span class="brand-mark" aria-hidden="true">⌁</span><span>Descanso Eterno<small>Gestión funeraria</small></span></div>
         <nav class="side-nav" aria-label="Módulos del sistema">
@@ -26,7 +27,7 @@
           <button data-view="services"><span>▤</span>Servicios</button>
           <button data-view="reservations"><span>▣</span>Reservas</button>
           <button data-view="pickups"><span>▰</span>Recojo y traslado</button>
-        </nav>
+        <button data-view="tracking"><span>◎</span>Seguimiento</button><button data-view="payments"><span>▱</span>Pagos</button><button data-view="requests"><span>◇</span>Solicitudes de asistencia</button><p>Administración</p><button data-view="users"><span>⚙</span>Usuarios y permisos</button><button id="logout" type="button">Cerrar sesión</button></nav>
         <div class="sidebar-footer"><span class="avatar">DE</span><span><strong>Prototipo académico</strong><small>Avance del Sprint 1</small></span></div>
       </aside>
 
@@ -60,7 +61,7 @@
 
           <section class="view" id="view-services" data-title="Servicios funerarios">
             <div class="page-heading"><div><p class="eyebrow">HU04 · HU05 · HU06</p><h1>Servicios funerarios</h1><p>Catálogo disponible para las contrataciones.</p></div><button class="primary-button" data-quick="service">+ Registrar servicio</button></div>
-            <div class="service-admin-grid" id="services-grid"></div>
+            <label class="table-tools"><input type="checkbox" id="active-only" checked> Solo disponibles</label><div class="service-admin-grid" id="services-grid"></div>
           </section>
 
           <section class="view" id="view-reservations" data-title="Reservas y contrataciones">
@@ -75,7 +76,7 @@
 
           <section class="view" id="view-tracking" data-title="Seguimiento de servicios">
             <div class="page-heading"><div><p class="eyebrow">HU12 · HU13 · HU14</p><h1>Seguimiento</h1><p>Actualiza el estado y consulta el historial de cada servicio.</p></div></div>
-            <div class="tracking-grid" id="tracking-grid"></div>
+            <input class="table-search" id="tracking-search" placeholder="Buscar por reserva o servicio"><div class="tracking-grid" id="tracking-grid"></div>
           </section>
 
           <section class="view" id="view-payments" data-title="Pagos">
@@ -85,8 +86,8 @@
 
           <section class="view" id="view-users" data-title="Usuarios y permisos">
             <div class="page-heading"><div><p class="eyebrow">HU15 · HU16 · HU17</p><h1>Usuarios y permisos</h1><p>Controla el acceso según las funciones del personal.</p></div><button class="primary-button" data-quick="user">+ Registrar usuario</button></div>
-            <div class="users-layout"><div class="panel table-panel"><div class="table-wrap"><table id="users-table"><thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Estado</th></tr></thead><tbody></tbody></table></div></div><aside class="panel role-panel"><h2>Permisos por rol</h2><div class="role-item"><strong>Administrador</strong><p>Acceso completo, usuarios y configuración.</p></div><div class="role-item"><strong>Atención</strong><p>Clientes, fallecidos, reservas y pagos.</p></div><div class="role-item"><strong>Operaciones</strong><p>Servicios programados y seguimiento.</p></div></aside></div>
-          </section>
+            <div class="users-layout"><div class="panel table-panel"><div class="table-wrap"><table id="users-table"><thead><tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead><tbody></tbody></table></div></div><aside class="panel role-panel"><h2>Permisos por rol</h2><div class="role-item"><strong>Administrador</strong><p>Acceso completo, usuarios y configuración.</p></div><div class="role-item"><strong>Atención</strong><p>Clientes, fallecidos, reservas y pagos.</p></div><div class="role-item"><strong>Operaciones</strong><p>Servicios programados y seguimiento.</p></div></aside></div>
+          </section><section class="view" id="view-requests"><div class="page-heading"><h1>Solicitudes de asistencia</h1></div><div class="panel table-wrap"><table id="requests-table"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Consulta</th><th>Estado</th><th>Acciones</th></tr></thead><tbody></tbody></table></div></section>
         </div>
       </main>
     </div>
@@ -97,6 +98,6 @@
     </dialog>
 
     <div class="toast" id="system-toast" role="status" aria-live="polite"></div>
-    <script src="system.js"></script>
+    <dialog id="detail-dialog"><div style="padding:24px"><h2>Detalle de reserva</h2><pre id="detail-content" style="white-space:pre-wrap"></pre><button class="primary-button" id="detail-close">Cerrar</button></div></dialog><script src="system.js?v=mapa-original-9efc071a0b94"></script>
   </body>
 </html>

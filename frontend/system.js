@@ -1,37 +1,5 @@
-const STORAGE_KEY = 'descanso-eterno-demo-v1';
-
-const seed = {
-  clients: [
-    { id: 'CL-001', funnelStage: 'Entrante', name: 'María Fernanda Rojas', document: '45781236', phone: '+51987654210', email: 'maria.rojas@example.com', address: 'Av. España 1234, Trujillo, Perú', serviceId: 'SV-001', source: 'Recomendación', contactMethod: 'WhatsApp', created: '2026-10-03', photo: '' },
-    { id: 'CL-002', funnelStage: 'Interesado', name: 'Antonio Salazar', document: '42156987', phone: '+51965114820', email: 'antonio.salazar@example.com', address: 'Av. América Sur 2450, Trujillo, Perú', serviceId: 'SV-002', source: 'Google', contactMethod: 'Llamada', created: '2026-10-04', photo: '' }
-  ],
-  deceased: [
-    { id: 'FA-001', name: 'Carlos Alberto Rojas', document: '18112456', deathDate: '2026-10-03', clientId: 'CL-001' },
-    { id: 'FA-002', name: 'Elena Salazar Ruiz', document: '', deathDate: '2026-10-04', clientId: 'CL-002' }
-  ],
-  services: [
-    { id: 'SV-001', name: 'Velación Serenidad', description: 'Sala privada, coordinación de ceremonia y acompañamiento familiar.', price: 2800, active: true },
-    { id: 'SV-002', name: 'Cremación Integral', description: 'Cremación, urna conmemorativa y ceremonia de despedida.', price: 3600, active: true },
-    { id: 'SV-003', name: 'Traslado Nacional', description: 'Coordinación y traslado terrestre dentro del país.', price: 1900, active: true }
-  ],
-  reservations: [
-    { id: 'RS-2026-001', clientId: 'CL-001', deceasedId: 'FA-001', serviceId: 'SV-001', date: '2026-10-06', time: '10:00', status: 'En preparación', history: [{ status: 'Por confirmar', at: '2026-10-03 09:10' }, { status: 'En preparación', at: '2026-10-04 15:30' }] },
-    { id: 'RS-2026-002', clientId: 'CL-002', deceasedId: 'FA-002', serviceId: 'SV-002', date: '2026-10-06', time: '16:00', status: 'Por confirmar', history: [{ status: 'Por confirmar', at: '2026-10-04 17:45' }] }
-  ],
-  pickups: [
-    { id: 'RC-001', deceasedId: 'FA-001', clientId: 'CL-001', pickupAddress: 'Hospital Regional Docente de Trujillo', destinationAddress: 'Funeraria Descanso Eterno', date: '2026-10-06', time: '12:30', status: 'Programado', notes: 'Coordinar el recojo con el familiar responsable.' }
-  ],
-  payments: [
-    { id: 'PG-001', reservationId: 'RS-2026-001', date: '2026-10-04', method: 'Transferencia', amount: 1400, status: 'Parcial' }
-  ],
-  users: [
-    { id: 'US-001', name: 'Marielsys López', email: 'admin@descansoeterno.pe', role: 'Administrador', active: true },
-    { id: 'US-002', name: 'Laura Méndez', email: 'atencion@descansoeterno.pe', role: 'Atención', active: true },
-    { id: 'US-003', name: 'Miguel Castillo', email: 'operaciones@descansoeterno.pe', role: 'Operaciones', active: true }
-  ]
-};
-
-let data = loadData();
+let data = {clients:[],deceased:[],services:[],reservations:[],pickups:[],payments:[],refunds:[],users:[],requests:[]};
+let currentUser=null;
 let currentType = '';
 let editingId = null;
 const appShell = document.querySelector('#app-shell');
@@ -40,45 +8,17 @@ const form = document.querySelector('#record-form');
 const fields = document.querySelector('#form-fields');
 const toast = document.querySelector('#system-toast');
 
-function loadData() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!stored) return structuredClone(seed);
-
-    stored.clients = (stored.clients || []).map(client => ({
-      funnelStage: 'Entrante',
-      email: '',
-      address: '',
-      serviceId: '',
-      source: '',
-      contactMethod: '',
-      photo: '',
-      ...client
-    }));
-
-    stored.pickups = stored.pickups || [];
-
-    return stored;
-  } catch {
-    return structuredClone(seed);
-  }
-}
-
-function saveData() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    renderAll();
-    return true;
-  } catch (error) {
-    console.error('No se pudieron guardar los datos:', error);
-    showToast('No se pudo guardar. Si adjuntaste una foto, prueba con una imagen más pequeña.');
-    return false;
-  }
-}
-
+async function api(path,method='GET',body){const res=await fetch('/api/'+path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const obj=await res.json();if(!res.ok)throw new Error(obj.error||'No se pudo completar la operación');return obj;}
+const permissions={Administrador:['clients','deceased','services','reservations','pickups','tracking','payments','users','requests'],Atención:['clients','deceased','services','reservations','pickups','tracking','payments','requests'],Operaciones:['services','reservations','pickups','tracking']};
+function canWrite(type){return currentUser?.role==='Administrador'||currentUser?.role==='Atención'&&['client','deceased','reservation','pickup','payment'].includes(type)||currentUser?.role==='Operaciones'&&['service','pickup'].includes(type);}
+function applyPermissions(){if(!currentUser)return;document.querySelectorAll('[data-view]').forEach(b=>b.hidden=b.dataset.view!=='dashboard'&&!permissions[currentUser.role].includes(b.dataset.view));document.querySelectorAll('[data-quick],[data-edit]').forEach(b=>b.hidden=!canWrite(b.dataset.quick||b.dataset.edit));document.querySelectorAll('[data-cancel]').forEach(b=>b.hidden=!canWrite('reservation'));document.querySelectorAll('[data-refund]').forEach(b=>b.hidden=currentUser.role!=='Administrador');document.querySelectorAll('[data-status-for]').forEach(b=>b.disabled=currentUser.role==='Atención');document.querySelector('.sidebar-footer strong').textContent=currentUser.name;document.querySelector('.sidebar-footer small').textContent=currentUser.role;document.querySelector('.prototype-pill').textContent='PostgreSQL';document.querySelector('#view-dashboard h1').textContent='Bienvenido/a, '+currentUser.name.split(' ')[0];}
+function applyState(result){data=result.data;currentUser=result.user;renderAll();applyPermissions();}
+function enter(result){document.querySelector('#login-screen').hidden=true;appShell.hidden=false;applyState(result);showView('dashboard');}
+document.querySelector('#login-form').addEventListener('submit',async e=>{e.preventDefault();const error=document.querySelector('#login-error');error.textContent='';try{enter(await api('login','POST',{email:document.querySelector('#login-email').value,password:document.querySelector('#login-password').value}));}catch(ex){error.textContent=ex.message;}});
+document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(e){showToast(e.message);}});
 function byId(collection, id) { return data[collection].find(item => item.id === id); }
 function today() { return new Date().toISOString().slice(0, 10); }
-function money(value) { return new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 0 }).format(value || 0); }
+function money(value) { return new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 2 }).format(value || 0); }
 function displayDate(value) { if (!value) return '—'; return new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00`)); }
 function slug(value) { return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-'); }
 function nextId(prefix, list) { return `${prefix}-${String(list.length + 1).padStart(3, '0')}`; }
@@ -88,6 +28,7 @@ document.querySelectorAll('[data-view]').forEach(button => button.addEventListen
 document.querySelectorAll('[data-jump]').forEach(button => button.addEventListener('click', () => showView(button.dataset.jump)));
 
 function showView(name) {
+ if(!currentUser||(name!=="dashboard"&&!permissions[currentUser.role].includes(name)))return;
   document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`));
   document.querySelectorAll('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === name));
   document.querySelector('#sidebar').classList.remove('open');
@@ -123,7 +64,7 @@ const formConfig = {
     ['name', 'Nombres y apellidos', 'text', true, 'full'], ['document', 'Documento (opcional)', 'text', false], ['deathDate', 'Fecha de fallecimiento', 'date', true], ['clientId', 'Cliente responsable', 'clients', true, 'full']
   ]},
   service: { title: 'Registrar servicio funerario', eyebrow: 'HU04 · Catálogo de servicios', collection: 'services', prefix: 'SV', fields: [
-    ['name', 'Nombre del servicio', 'text', true, 'full'], ['description', 'Descripción', 'textarea', true, 'full'], ['price', 'Precio', 'number', true], ['active', 'Servicio disponible', 'checkbox', false]
+    ['name', 'Nombre del servicio', 'text', true, 'full'], ['description', 'Descripción', 'textarea', true, 'full'], ['price', 'Precio', 'number', true], ['durationMinutes', 'Duración en minutos', 'number', true], ['active', 'Servicio disponible', 'checkbox', false]
   ]},
   reservation: { title: 'Registrar reserva', eyebrow: 'HU07 · Contratación', collection: 'reservations', prefix: 'RS', fields: [
     ['clientId', 'Cliente responsable', 'clients', true], ['deceasedId', 'Persona fallecida', 'deceased', true], ['serviceId', 'Servicio', 'services', true, 'full'], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time', true]
@@ -139,14 +80,15 @@ const formConfig = {
     ['notes', 'Observaciones', 'textarea', false, 'full']
   ]},
   payment: { title: 'Registrar pago', eyebrow: 'HU10 · Control económico', collection: 'payments', prefix: 'PG', fields: [
-    ['reservationId', 'Reserva asociada', 'reservations', true, 'full'], ['amount', 'Monto', 'number', true], ['method', 'Método de pago', ['Efectivo', 'Transferencia', 'Tarjeta'], true], ['status', 'Estado del pago', ['Parcial', 'Pagado'], true]
+    ['reservationId', 'Reserva asociada', 'reservations', true, 'full'], ['amount', 'Monto', 'number', true], ['method', 'Método de pago', ['Efectivo', 'Transferencia', 'Tarjeta'], true]
   ]},
   user: { title: 'Registrar usuario', eyebrow: 'HU16 · Acceso autorizado', collection: 'users', prefix: 'US', fields: [
-    ['name', 'Nombre completo', 'text', true, 'full'], ['email', 'Correo', 'email', true, 'full'], ['role', 'Rol', ['Administrador', 'Atención', 'Operaciones'], true], ['active', 'Usuario activo', 'checkbox', false]
+    ['name', 'Nombre completo', 'text', true, 'full'], ['email', 'Correo', 'email', true, 'full'], ['role', 'Rol', ['Administrador', 'Atención', 'Operaciones'], true], ['active', 'Usuario activo', 'checkbox', false], ['password','Contraseña inicial / nueva (mínimo 12 caracteres)','password',false,'full']
   ]}
 };
 
 function openForm(type, id = null) {
+ if(!canWrite(type))return;
   currentType = type;
   editingId = id;
   const config = formConfig[type];
@@ -199,6 +141,9 @@ function openForm(type, id = null) {
     }
   }
 
+  if(type==='service'&&!id)form.elements.durationMinutes.value=120;
+  if(type==='user'&&!id)form.elements.password.required=true;
+  if(type==='reservation'){const c=form.elements.clientId,f=form.elements.deceasedId;const sync=()=>{const v=f.value;f.innerHTML='<option value="">Selecciona</option>'+data.deceased.filter(x=>x.clientId===c.value).map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${escapeHtml(x.name)}</option>`).join('');};c.addEventListener('change',sync);sync();}
   dialog.showModal();
 }
 
@@ -223,7 +168,7 @@ function fieldHtml(name, label, typeDef, required, className, value) {
 
   if (data[typeDef]) {
     const options = data[typeDef]
-      .filter(item => item.active !== false && item.status !== 'Cancelada')
+      .filter(item => (item.active !== false || item.id===value) && item.status !== 'Cancelada')
       .map(item => `<option value="${item.id}" ${item.id === value ? 'selected' : ''}>${escapeHtml(item.name || item.id)}</option>`)
       .join('');
     return `<label class="${className}">${label}<select name="${name}" ${req}><option value="">Selecciona</option>${options}</select></label>`;
@@ -411,21 +356,10 @@ form.addEventListener('submit', async event => {
     }
   }
 
-  if (currentType === 'reservation' && !editingId) {
-    record.status = 'Por confirmar';
-    record.history = [{ status: record.status, at: new Date().toLocaleString('es-PE') }];
-  }
-  if (currentType === 'payment' && !editingId) record.date = today();
-  if (currentType === 'user' && !editingId) record.active = true;
-
-  if (editingId) data[config.collection] = data[config.collection].map(item => item.id === editingId ? record : item);
-  else data[config.collection].push(record);
-
-  if (!saveData()) return;
-
-  document.querySelector('#form-message').textContent = editingId ? 'Información actualizada correctamente.' : 'Registro guardado correctamente.';
-  showToast(editingId ? 'Cambios guardados.' : 'Registro creado con éxito.');
-  setTimeout(() => dialog.close(), 650);
+  // El mapa original solo guarda la direccion; conservar coordenadas previas si la direccion no cambia.
+  for(const key of ["latitude","longitude","pickupLatitude","pickupLongitude","destinationLatitude","destinationLongitude"]) delete record[key];
+  const btn=form.querySelector('[type=submit]');btn.disabled=true;
+  try{applyState(await api(config.collection+(editingId?'/'+encodeURIComponent(editingId):''),editingId?'PUT':'POST',record));dialog.close();showToast('Registro guardado correctamente.');}catch(e){document.querySelector('#form-message').textContent=e.message;}finally{btn.disabled=false;}
 });
 
 function createId(type, config) {
@@ -442,7 +376,7 @@ function createId(type, config) {
 }
 
 function renderAll() {
-  renderMetrics(); renderClients(); renderDeceased(); renderServices(); renderReservations(); renderPickups(); renderTracking(); renderPayments(); renderUsers();
+  renderMetrics(); renderClients(); renderDeceased(); renderServices(); renderReservations(); renderPickups(); renderTracking(); renderPayments(); renderUsers(); renderRequests();
 }
 
 function renderMetrics() {
@@ -450,11 +384,11 @@ function renderMetrics() {
   document.querySelector('#metrics').innerHTML = [
     ['Servicios activos', activeReservations.length, 'reservas en proceso'], ['Clientes', data.clients.length, 'responsables registrados'], ['Catálogo disponible', data.services.filter(item => item.active).length, 'servicios activos'], ['Solicitudes de recojo', data.pickups.length, 'registradas hasta hoy']
   ].map(([label, value, detail]) => `<article class="metric-card"><span>${label}</span><strong>${value}</strong><small>${detail}</small></article>`).join('');
-  document.querySelector('#upcoming-list').innerHTML = data.reservations.filter(item => item.status !== 'Cancelada').sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).slice(0, 5).map(reservation => {
+  document.querySelector('#upcoming-list').innerHTML = data.reservations.filter(item => !['Cancelada','Finalizado'].includes(item.status)&&new Date(item.date+'T'+item.time)>=new Date()).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).slice(0, 5).map(reservation => {
     const client = byId('clients', reservation.clientId); const service = byId('services', reservation.serviceId); const date = new Date(`${reservation.date}T12:00:00`);
     return `<div class="upcoming-item"><div class="date-box"><strong>${String(date.getDate()).padStart(2, '0')}</strong>${date.toLocaleDateString('es-PE', { month: 'short' })}</div><div><h3>${escapeHtml(client?.name || 'Sin cliente')}</h3><p>${escapeHtml(service?.name || 'Sin servicio')} · ${reservation.time}</p></div><span class="status-pill ${slug(reservation.status)}">${reservation.status}</span></div>`;
   }).join('') || '<p class="empty-row">No hay servicios programados.</p>';
-  const statuses = ['Por confirmar', 'En preparación', 'En ceremonia', 'Finalizado'];
+  const statuses = ['Por confirmar', 'En preparación', 'En ceremonia', 'Finalizado','Cancelada'];
   document.querySelector('#status-summary').innerHTML = statuses.map(status => {
     const count = data.reservations.filter(item => item.status === status).length; const percent = data.reservations.length ? Math.round(count / data.reservations.length * 100) : 0;
     return `<div class="status-row"><div><span>${status}</span><strong>${count}</strong></div><div class="bar"><span style="width:${percent}%"></span></div></div>`;
@@ -476,11 +410,11 @@ function renderDeceased() {
 }
 
 function renderServices() {
-  document.querySelector('#services-grid').innerHTML = data.services.map(item => `<article class="service-admin-card"><header><div><p class="eyebrow">${item.id}</p><h2>${escapeHtml(item.name)}</h2></div><span class="availability ${item.active ? 'active' : 'inactive'}">${item.active ? 'Disponible' : 'Inactivo'}</span></header><p>${escapeHtml(item.description)}</p><footer><strong>${money(item.price)}</strong><button class="action-button" data-edit="service" data-id="${item.id}">Editar</button></footer></article>`).join('');
+  document.querySelector('#services-grid').innerHTML = data.services.filter(item=>!document.querySelector('#active-only').checked||item.active).map(item => `<article class="service-admin-card"><header><div><p class="eyebrow">${item.id}</p><h2>${escapeHtml(item.name)}</h2></div><span class="availability ${item.active ? 'active' : 'inactive'}">${item.active ? 'Disponible' : 'Inactivo'}</span></header><p>${escapeHtml(item.description)} · ${item.durationMinutes} min</p><footer><strong>${money(item.price)}</strong><button class="action-button" data-edit="service" data-id="${item.id}">Editar</button></footer></article>`).join('');
 }
 
 function renderReservations() {
-  document.querySelector('#reservations-table tbody').innerHTML = data.reservations.map(item => `<tr><td><strong>${item.id}</strong><small>${escapeHtml(byId('deceased', item.deceasedId)?.name || '')}</small></td><td>${escapeHtml(byId('clients', item.clientId)?.name || '—')}</td><td>${escapeHtml(byId('services', item.serviceId)?.name || '—')}</td><td>${displayDate(item.date)} · ${item.time}</td><td><span class="status-pill ${slug(item.status)}">${item.status}</span></td><td><button class="action-button" data-edit="reservation" data-id="${item.id}">Editar</button> ${item.status !== 'Cancelada' ? `<button class="action-button" data-cancel="${item.id}">Cancelar</button>` : ''}</td></tr>`).join('') || emptyRow(6, 'No hay reservas registradas.');
+  document.querySelector('#reservations-table tbody').innerHTML = data.reservations.map(item => `<tr><td><strong>${item.id}</strong><small>${escapeHtml(byId('deceased', item.deceasedId)?.name || '')}</small></td><td>${escapeHtml(byId('clients', item.clientId)?.name || '—')}</td><td>${escapeHtml(byId('services', item.serviceId)?.name || '—')}</td><td>${displayDate(item.date)} · ${item.time}</td><td><span class="status-pill ${slug(item.status)}">${item.status}</span></td><td><button class="action-button" data-edit="reservation" data-id="${item.id}">Editar</button> ${['Por confirmar','En preparación'].includes(item.status) ? `<button class="action-button" data-cancel="${item.id}">Cancelar</button> <button class="action-button" data-refund="${item.id}">Devolución</button>` : ''} <button class="action-button" data-detail="${item.id}">Detalle</button></td></tr>`).join('') || emptyRow(6, 'No hay reservas registradas.');
   document.querySelector('#reservations-count').textContent = `${data.reservations.length} reservas`;
 }
 
@@ -499,7 +433,7 @@ function renderPickups() {
 }
 
 function renderTracking() {
-  document.querySelector('#tracking-grid').innerHTML = data.reservations.filter(item => item.status !== 'Cancelada').map(item => `<article class="tracking-card"><header><div><p class="eyebrow">${item.id}</p><h2>${escapeHtml(byId('clients', item.clientId)?.name || '')}</h2><p>${escapeHtml(byId('services', item.serviceId)?.name || '')} · ${displayDate(item.date)}</p></div><span class="status-pill ${slug(item.status)}">${item.status}</span></header><select data-status-for="${item.id}" aria-label="Actualizar estado de ${item.id}">${['Por confirmar','En preparación','En ceremonia','Finalizado'].map(status => `<option ${status === item.status ? 'selected' : ''}>${status}</option>`).join('')}</select><ul class="history">${[...(item.history || [])].reverse().slice(0, 4).map(entry => `<li><strong>${entry.status}</strong><br>${escapeHtml(entry.at)}</li>`).join('')}</ul></article>`).join('') || '<div class="panel empty-row">No hay servicios para seguimiento.</div>';
+  document.querySelector('#tracking-grid').innerHTML = data.reservations.filter(item=>[item.id,byId('clients',item.clientId)?.name,byId('services',item.serviceId)?.name].join(' ').toLowerCase().includes(document.querySelector('#tracking-search').value.toLowerCase())).map(item => `<article class="tracking-card"><header><div><p class="eyebrow">${item.id}</p><h2>${escapeHtml(byId('clients', item.clientId)?.name || '')}</h2><p>${escapeHtml(byId('services', item.serviceId)?.name || '')} · ${displayDate(item.date)}</p></div><span class="status-pill ${slug(item.status)}">${item.status}</span></header><select data-status-for="${item.id}" aria-label="Actualizar estado de ${item.id}">${[item.status,...(['Por confirmar','En preparación','En ceremonia'].includes(item.status)?[['Por confirmar','En preparación','En ceremonia','Finalizado'][['Por confirmar','En preparación','En ceremonia'].indexOf(item.status)+1]]:[])].map(status => `<option ${status === item.status ? 'selected' : ''}>${status}</option>`).join('')}</select><ul class="history">${[...(item.history || [])].reverse().map(entry => `<li><strong>${entry.status}</strong><br>${escapeHtml(entry.at)} · ${escapeHtml(entry.user||'Sistema')} · ${escapeHtml(entry.reason||'')}</li>`).join('')}</ul></article>`).join('') || '<div class="panel empty-row">No hay servicios para seguimiento.</div>';
 }
 
 function renderPayments() {
@@ -508,29 +442,26 @@ function renderPayments() {
 }
 
 function renderUsers() {
-  document.querySelector('#users-table tbody').innerHTML = data.users.map(item => `<tr><td><strong>${escapeHtml(item.name)}</strong><small>${item.id}</small></td><td>${escapeHtml(item.email)}</td><td>${item.role}</td><td><span class="status-pill">${item.active ? 'Activo' : 'Inactivo'}</span></td></tr>`).join('');
+  document.querySelector('#users-table tbody').innerHTML = data.users.map(item => `<tr><td><strong>${escapeHtml(item.name)}</strong><small>${item.id}</small></td><td>${escapeHtml(item.email)}</td><td>${item.role}</td><td><span class="status-pill">${item.active ? 'Activo' : 'Inactivo'}</span></td><td><button class="action-button" data-edit="user" data-id="${item.id}">Editar acceso</button></td></tr>`).join('');
 }
 
 function emptyRow(cols, message) { return `<tr class="empty-row"><td colspan="${cols}">${message}</td></tr>`; }
 
-document.addEventListener('click', event => {
-  const edit = event.target.closest('[data-edit]');
-  if (edit) openForm(edit.dataset.edit, edit.dataset.id);
-  const cancel = event.target.closest('[data-cancel]');
-  if (cancel && confirm('¿Deseas cancelar esta reserva?')) {
-    const reservation = byId('reservations', cancel.dataset.cancel); reservation.status = 'Cancelada'; reservation.history.push({ status: 'Cancelada', at: new Date().toLocaleString('es-PE') }); saveData(); showToast('Reserva cancelada y disponibilidad actualizada.');
-  }
-});
-
-document.addEventListener('change', event => {
-  if (!event.target.matches('[data-status-for]')) return;
-  const reservation = byId('reservations', event.target.dataset.statusFor);
-  reservation.status = event.target.value;
-  reservation.history = reservation.history || [];
-  reservation.history.push({ status: reservation.status, at: new Date().toLocaleString('es-PE') });
-  saveData(); showToast('Estado del servicio actualizado.');
-});
-
+function renderRequests(){document.querySelector('#requests-table tbody').innerHTML=data.requests.map(x=>`<tr><td>${escapeHtml(x.name)}</td><td>${escapeHtml(x.phone)}</td><td>${escapeHtml(x.reason)}: ${escapeHtml(x.message)}</td><td>${escapeHtml(x.status)}</td><td><button class="action-button" data-request="${x.id}" data-next="${x.status==='Pendiente'?'Atendida':'Pendiente'}">Actualizar</button></td></tr>`).join('')||emptyRow(5,'No hay solicitudes.');}
+function detail(r){const paid=data.payments.filter(x=>x.reservationId===r.id).reduce((a,x)=>a+Number(x.amount),0),refund=data.refunds.filter(x=>x.reservationId===r.id).reduce((a,x)=>a+Number(x.amount),0);document.querySelector('#detail-content').textContent=`Reserva: ${r.id}
+Cliente: ${byId('clients',r.clientId)?.name}
+Fallecido: ${byId('deceased',r.deceasedId)?.name}
+Servicio: ${byId('services',r.serviceId)?.name}
+Fecha: ${r.date} ${r.time}
+Estado operativo: ${r.status}`+(currentUser.role==='Operaciones'?'':`
+Precio contratado: ${money(r.price)}
+Abonos: ${money(paid)}
+Devoluciones: ${money(refund)}
+Saldo: ${money(r.status==='Cancelada'?0:Math.max(0,Number(r.price)-paid+refund))}`);document.querySelector('#detail-dialog').showModal();}
+document.addEventListener('click',async event=>{const edit=event.target.closest('[data-edit]'),cancel=event.target.closest('[data-cancel]'),refund=event.target.closest('[data-refund]'),det=event.target.closest('[data-detail]'),request=event.target.closest('[data-request]');if(edit){openForm(edit.dataset.edit,edit.dataset.id);return;}if(det){detail(byId('reservations',det.dataset.detail));return;}try{if(cancel){const reason=prompt('Motivo de cancelación:');if(!reason?.trim())return;applyState(await api('reservations/'+cancel.dataset.cancel+'/cancel','POST',{reason}));}if(refund){const amount=Number(prompt('Monto efectivamente devuelto:'));if(!amount)return;const reference=prompt('Referencia del comprobante de devolución:');if(!reference?.trim())return;if(!confirm('¿Confirmas que el dinero ya fue devuelto?'))return;applyState(await api('reservations/'+refund.dataset.refund+'/refund','POST',{amount,reference}));}if(request)applyState(await api('requests/'+request.dataset.request+'/status','POST',{status:request.dataset.next}));}catch(e){showToast(e.message);}});
+document.addEventListener('change',async e=>{if(!e.target.matches('[data-status-for]'))return;const r=byId('reservations',e.target.dataset.statusFor),status=e.target.value;if(status===r.status)return;if(!confirm('¿Confirmar cambio de estado?')){e.target.value=r.status;return;}try{applyState(await api('reservations/'+r.id+'/status','POST',{status}));}catch(ex){e.target.value=r.status;showToast(ex.message);}});
+document.querySelector('#detail-close').addEventListener('click',()=>document.querySelector('#detail-dialog').close());
+document.querySelector('#tracking-search').addEventListener('input',()=>{renderTracking();applyPermissions();});document.querySelector('#active-only').addEventListener('change',()=>{renderServices();applyPermissions();});
 document.querySelectorAll('[data-table-filter]').forEach(input => input.addEventListener('input', () => {
   const value = input.value.toLowerCase();
   document.querySelectorAll(`#${input.dataset.tableFilter} tbody tr`).forEach(row => row.hidden = !row.textContent.toLowerCase().includes(value));
@@ -545,10 +476,11 @@ document.querySelector('#global-search').addEventListener('input', event => {
     ...data.pickups.map(item => ({ view: 'pickups', text: `${item.id} ${byId('deceased', item.deceasedId)?.name || ''} ${byId('clients', item.clientId)?.name || ''} ${item.pickupAddress || ''} ${item.destinationAddress || ''} ${item.status || ''}` })),
     ...data.services.map(item => ({ view: 'services', text: item.name }))
   ].find(item => item.text.toLowerCase().includes(query));
-  if (match) showView(match.view);
+  if(match){showView(match.view);const filter=document.querySelector(`#view-${match.view} [data-table-filter]`);if(filter){filter.value=query;filter.dispatchEvent(new Event('input'));}else if(match.view==='services'){document.querySelectorAll('#services-grid article').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(query));}}
 });
 
 let toastTimer;
 function showToast(message) { toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 3000); }
 
-renderAll();
+api('state').then(enter).catch(()=>{});
+
