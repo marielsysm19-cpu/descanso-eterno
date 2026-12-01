@@ -1,0 +1,107 @@
+name: Descanso Eterno - QA CI
+
+on:
+  push:
+    branches: [integracion-4-sprints, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: descanso_eterno_qa
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: qa-db-temporal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d descanso_eterno_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      # Credenciales ficticias exclusivas del runner temporal; no usar en produccion.
+      DESCANSO_DB_URL: jdbc:postgresql://127.0.0.1:5432/descanso_eterno_qa
+      DESCANSO_DB_USER: postgres
+      DESCANSO_DB_PASSWORD: qa-db-temporal
+      DESCANSO_ADMIN_EMAIL: admin@descansoeterno.pe
+      DESCANSO_ADMIN_PASSWORD: QA-CI-Temporal-2026
+      DESCANSO_FRONTEND: ${{ github.workspace }}/frontend
+      DESCANSO_TEST_URL: http://127.0.0.1:8001/api/
+      DESCANSO_TEST_DB_CONFIRMED: SI
+      PORT: '8001'
+      TZ: America/Lima
+    steps:
+      - name: Obtener codigo
+        uses: actions/checkout@v6
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Construir con Maven
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-evidence
+          mvn -B -f backend/pom.xml clean verify 2>&1 | tee qa-evidence/maven.log
+      - name: Pruebas JavaScript (DOM simulado)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node docs/auditoria/pruebas_frontend.cjs 2>&1 | tee qa-evidence/frontend.log
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar Playwright
+        run: |
+          python3 -m pip install playwright==1.65.2
+          python3 -m playwright install --with-deps chromium
+      - name: Pruebas API y Playwright con PostgreSQL aislado
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar backend/target/backend-0.0.1-SNAPSHOT.jar > qa-evidence/servidor.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 90); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              cat qa-evidence/servidor.log
+              exit 1
+            fi
+            status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' \
+              -H 'Content-Type: application/json' \
+              -d '{"email":"admin@descansoeterno.pe","password":"QA-CI-Temporal-2026"}' \
+              http://127.0.0.1:8001/api/login || true)
+            if [ "$status" = 200 ]; then ready=1; break; fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then cat qa-evidence/servidor.log; exit 1; fi
+          python3 -c "import os, getpass, runpy; getpass.getpass=lambda *args, **kwargs: os.environ['DESCANSO_ADMIN_PASSWORD']; runpy.run_path('docs/integracion/probar_api.py', run_name='__main__')" 2>&1 | tee qa-evidence/api.log
+          export DESCANSO_E2E_OUT="$GITHUB_WORKSPACE/qa-evidence/playwright"
+          python3 -c "import os, getpass, runpy; getpass.getpass=lambda *args, **kwargs: os.environ['DESCANSO_ADMIN_PASSWORD']; runpy.run_path('docs/auditoria/pruebas_navegador.py', run_name='__main__')" 2>&1 | tee qa-evidence/playwright.log
+      - name: Guardar evidencias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-qa-${{ github.run_id }}
+          path: qa-evidence/
+          if-no-files-found: warn
+          retention-days: 14

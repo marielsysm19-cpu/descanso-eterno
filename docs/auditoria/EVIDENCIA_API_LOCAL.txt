@@ -1,0 +1,44 @@
+Transcripción de la salida compartida por el usuario; última ejecución local satisfactoria.
+
+OK 401 state
+OK 401 login
+OK 200 login
+OK 200 assistance
+OK 200 assistance
+OK 400 assistance
+OK 200 state
+OK 200 services
+OK 200 clients
+OK 409 clients
+OK 200 clients/CL-81925B1204B8
+OK 200 deceased
+OK 400 deceased
+OK 400 reservations
+OK 200 reservations
+OK 400 reservations
+OK 200 services/SV-03C3F676755A
+OK 200 reservations/RS-8C433B27B50E
+OK 200 payments
+OK 200 payments
+OK 400 payments
+OK 400 payments
+OK 400 reservations/RS-8C433B27B50E/cancel
+OK 200 reservations/RS-8C433B27B50E/refund
+OK 200 reservations/RS-8C433B27B50E/cancel
+OK 400 payments
+OK 200 reservations
+OK 400 reservations/RS-48ED9C18C56E/status
+OK 200 reservations/RS-48ED9C18C56E/status
+OK 200 reservations/RS-48ED9C18C56E/status
+OK 200 reservations/RS-48ED9C18C56E/status
+OK 200 pickups
+OK 400 pickups/RC-108E88E6BE48
+OK 200 pickups/RC-108E88E6BE48
+OK 200 users
+OK 200 login
+OK 403 clients
+OK 200 logout
+OK 401 state
+OK 200 logout
+OK 401 state
+Pruebas API completadas; falta validación visual y concurrencia.

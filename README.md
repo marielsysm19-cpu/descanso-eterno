@@ -1,73 +1,97 @@
-# Descanso Eterno
+﻿# Descanso Eterno
 
-Sistema web para la gestión de servicios funerarios. El proyecto contempla la atención de clientes responsables, personas fallecidas, servicios funerarios, reservas, traslados, pagos, seguimiento y administración de usuarios.
+Sistema web de gestion de servicios funerarios desarrollado durante cuatro sprints, con 17 historias de usuario.
 
-## Estado actual
+![QA CI](https://github.com/marielsysm19-cpu/descanso-eterno/actions/workflows/qa-ci.yml/badge.svg?branch=integracion-4-sprints)
 
-La interfaz funcional está disponible en `frontend/` e incluye:
+## Funcionalidades
 
-- Sitio público de presentación y servicios.
-- Formulario de solicitud de asistencia.
-- Inicio de sesión demostrativo para el personal.
-- Panel general con indicadores operativos.
-- Gestión simulada de clientes y personas fallecidas.
-- Catálogo de servicios funerarios.
-- Registro y consulta de reservas.
-- Seguimiento del estado de los servicios.
-- Registro de pagos.
-- Administración visual de usuarios y permisos.
-- Diseño adaptable para computadora y dispositivos móviles.
+- Gestion de clientes responsables.
+- Registro de personas fallecidas.
+- Servicios funerarios.
+- Reservas y cancelaciones.
+- Recojo y traslado.
+- Seguimiento de servicios.
+- Pagos.
+- Solicitudes de asistencia.
+- Usuarios, roles y permisos.
+- Panel de indicadores.
 
-Los datos se almacenan localmente en el navegador para fines de demostración. La conexión con una API y una base de datos se realizará en las siguientes etapas.
+## Tecnologias
 
-## Estructura del repositorio
+| Componente | Tecnologia |
+|---|---|
+| Frontend | HTML, CSS y JavaScript |
+| Backend | Java 17 y Spring Boot |
+| Base de datos | PostgreSQL 17 |
+| Construccion | Maven |
+| Pruebas API | Python |
+| Pruebas frontend | Node.js |
+| Pruebas E2E | Playwright |
+| Integracion continua | GitHub Actions |
+| Planificacion | Jira |
+| Control de versiones | Git y GitHub |
 
-```text
-descanso-eterno/
-├── frontend/      # Interfaz web — Marielsys y Michelle
-├── backend/       # API y lógica del servidor — Diego y César
-├── database/      # Scripts y migraciones — Rodrigo
-├── tests/         # Pruebas funcionales e integración — Josema
-├── docs/          # Documentación técnica y funcional
-└── README.md
+## Resultados de automatizacion
+
+| Suite | Aprobadas | Fallidas |
+|---|---:|---:|
+| API - Python | 41 | 0 |
+| JavaScript - DOM simulado | 4 | 0 |
+| Playwright - E2E | 22 | 0 |
+| Total | 67 | 0 |
+
+Las pruebas E2E cubren las 17 historias de usuario.
+Los resultados corresponden a las suites ejecutadas, no a todos
+los criterios de aceptacion ni a los 83 casos disenados.
+
+## Documentacion y pruebas
+
+- [Plan agil](docs/integracion/Descanso_Eterno_Plan_Agil_CON_NOMBRES_HU%20%281%29.xlsx)
+- [Matriz de auditoria](docs/auditoria/Matriz_Auditoria_Final.xlsx)
+- [Ciclo DevOps](docs/auditoria/DEVOPS.md)
+- [Pruebas API](docs/integracion/probar_api.py)
+- [Pruebas JavaScript](docs/auditoria/pruebas_frontend.cjs)
+- [Pruebas Playwright](docs/auditoria/pruebas_navegador.py)
+- [Pipeline CI](.github/workflows/qa-ci.yml)
+- [Resultados de GitHub Actions](https://github.com/marielsysm19-cpu/descanso-eterno/actions)
+
+## Ejecutar el sistema
+
+Requisitos: Java 17, Maven y PostgreSQL 17.
+
+Crear una base de datos llamada descanso_eterno.
+Desde PowerShell, ejecutar:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\EJECUTAR.ps1
 ```
 
-## Ejecutar la interfaz
+Introducir las credenciales solicitadas por el script.
 
-1. Abre `frontend/index.html` para visualizar el sitio público.
-2. Selecciona **Acceso al sistema** o abre `frontend/sistema.html`.
-3. Para la demostración usa:
+Acceder a http://localhost:8000/sistema.html
 
-```text
-Correo: admin@descansoeterno.pe
-Contraseña: Demo2026!
-```
+Usuario administrador inicial: admin@descansoeterno.pe
 
-## Forma de trabajo
+La contrasena se establece durante la inicializacion.
 
-- `main`: versión estable e integrada.
-- `feature/CV-XX-frontend`: cambios de interfaz relacionados con una actividad de Jira.
-- `feature/CV-XX-backend`: desarrollo de la API.
-- `feature/CV-XX-database`: scripts y migraciones de base de datos.
+## Equipo de desarrollo
 
-Los commits deben incluir el código correspondiente de Jira, por ejemplo:
+Distribucion original de responsabilidades:
 
-```text
-CV-23: crear formulario de registro de clientes
-```
+- Frontend: Marielsys y Michelle.
+- Backend: Diego y Cesar.
+- Base de datos: Rodrigo.
+- Pruebas: Josema.
 
-## Tecnologías actuales
+## Alcance de calidad
 
-- HTML5
-- CSS3
-- JavaScript
-- LocalStorage para los datos demostrativos
+Sistema validado mediante pruebas automatizadas de API,
+frontend y navegador real.
 
-## Próximos pasos
+Las pruebas se ejecutan sobre una base PostgreSQL aislada.
+Quedan pendientes casos adicionales de la matriz,
+concurrencia y validacion formal de criterios de Jira.
 
-- Implementar la API del backend.
-- Crear el modelo y las migraciones de la base de datos.
-- Configurar `API_URL` para conectar la interfaz con el backend.
-- Sustituir los datos simulados por solicitudes reales mediante `fetch`.
-- Añadir pruebas de integración del flujo completo.
-
+El proyecto implementa integracion continua (CI).
+No incluye despliegue continuo automatizado a produccion.

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@org.springframework.context.annotation.Profile("legacy-no-integrado")
 @RestController
 @RequestMapping("/api/clientes")
 @CrossOrigin(origins = "*")
