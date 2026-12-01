@@ -1,4 +1,4 @@
-﻿# Ciclo DevOps - Descanso Eterno
+# Ciclo DevOps - Descanso Eterno
 
 ## Fases
 
@@ -37,17 +37,19 @@ flowchart TD
 
 ## Resultados
 
-- 41 comprobaciones HTTP aprobadas.
-- 4 pruebas JavaScript aprobadas.
-- 22 pruebas E2E aprobadas.
+- 96 comprobaciones HTTP aprobadas.
+- 5 pruebas JavaScript aprobadas.
+- 25 pruebas E2E aprobadas.
 - 17 historias de usuario con cobertura E2E.
-- 67 comprobaciones automatizadas aprobadas.
+- 5 pruebas JUnit aprobadas.
+- 1 prueba de concurrencia aprobada.
+- 132 comprobaciones automatizadas aprobadas.
 
 ## Evidencias
 
-https://github.com/marielsysm19-cpu/descanso-eterno/actions/runs/46701805576
+https://github.com/marielsysm19-cpu/descanso-eterno/actions/runs/46724081582
 
-## Matriz de auditoria
+## Matriz de auditoria historica QA01
 
 - 83 casos disenados.
 - 24 completamente aprobados.
@@ -58,7 +60,7 @@ Consultar Matriz_Auditoria_Final.xlsx.
 
 ## Limitaciones
 
-- Pruebas de concurrencia pendientes.
+- Concurrencia basica aprobada; quedan escenarios adicionales.
 - Mapa verificado mediante estructura y URL.
 - Integracion continua implementada.
 - Sin despliegue continuo automatizado a produccion.

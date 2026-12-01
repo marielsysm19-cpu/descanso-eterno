@@ -1,8 +1,8 @@
-﻿# Descanso Eterno
+# Descanso Eterno
 
 Sistema web de gestion de servicios funerarios desarrollado durante cuatro sprints, con 17 historias de usuario.
 
-![QA CI](https://github.com/marielsysm19-cpu/descanso-eterno/actions/workflows/qa-ci.yml/badge.svg?branch=integracion-4-sprints)
+![QA CI](https://github.com/marielsysm19-cpu/descanso-eterno/actions/workflows/qa-ci.yml/badge.svg?branch=main)
 
 ## Funcionalidades
 
@@ -36,10 +36,12 @@ Sistema web de gestion de servicios funerarios desarrollado durante cuatro sprin
 
 | Suite | Aprobadas | Fallidas |
 |---|---:|---:|
-| API - Python | 41 | 0 |
-| JavaScript - DOM simulado | 4 | 0 |
-| Playwright - E2E | 22 | 0 |
-| Total | 67 | 0 |
+| API - Python | 96 | 0 |
+| JavaScript - DOM simulado | 5 | 0 |
+| Playwright - E2E | 25 | 0 |
+| JUnit | 5 | 0 |
+| Concurrencia | 1 | 0 |
+| Total | 132 | 0 |
 
 Las pruebas E2E cubren las 17 historias de usuario.
 Los resultados corresponden a las suites ejecutadas, no a todos
@@ -91,7 +93,24 @@ frontend y navegador real.
 
 Las pruebas se ejecutan sobre una base PostgreSQL aislada.
 Quedan pendientes casos adicionales de la matriz,
-concurrencia y validacion formal de criterios de Jira.
+pruebas adicionales de concurrencia y validacion formal de criterios de Jira.
 
 El proyecto implementa integracion continua (CI).
 No incluye despliegue continuo automatizado a produccion.
+
+
+## Mejoras QA03
+
+- Documentos obligatorios: DNI, CE, pasaporte y RUC.
+- Autocompletado mediante Factiliza.
+- Validaciones de fechas y logica funeraria.
+- Disponibilidad de recursos e inventario.
+- Seguridad y registro de auditoria.
+- Pruebas unitarias y de concurrencia.
+
+[Reglas de negocio QA03](docs/auditoria/VALIDACIONES.md)
+
+[Evidencias del pipeline aprobado](https://github.com/marielsysm19-cpu/descanso-eterno/actions/runs/46724081582)
+
+Las 132 comprobaciones corresponden a distintas suites.
+Factiliza fue simulada en CI; las consultas reales se verifican por separado.
