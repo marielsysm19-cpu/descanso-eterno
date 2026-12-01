@@ -246,3 +246,21 @@ h2 { font: 500 clamp(2.4rem, 4.2vw, 4rem)/1.05 var(--serif); letter-spacing: -.0
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* Acceso al sistema visible en dispositivos moviles */
+@media (max-width: 1050px) {
+  .nav-wrap {
+    flex-wrap: wrap;
+  }
+  .access-button {
+    display: inline-flex;
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .access-button {
+    width: 100%;
+    justify-content: center;
+  }
+}
