@@ -2,6 +2,10 @@ let data = {clients:[],deceased:[],services:[],reservations:[],pickups:[],paymen
 let currentUser=null;
 let currentType = '';
 let editingId = null;
+let savingRecord = false;
+let paymentRequestId = null;
+let changingRecord = false;
+function newRequestId() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); }
 const appShell = document.querySelector('#app-shell');
 const dialog = document.querySelector('#record-dialog');
 const form = document.querySelector('#record-form');
@@ -17,7 +21,7 @@ function enter(result){document.querySelector('#login-screen').hidden=true;appSh
 document.querySelector('#login-form').addEventListener('submit',async e=>{e.preventDefault();const error=document.querySelector('#login-error');error.textContent='';try{enter(await api('login','POST',{email:document.querySelector('#login-email').value,password:document.querySelector('#login-password').value}));}catch(ex){error.textContent=ex.message;}});
 document.querySelector('#logout').addEventListener('click',async()=>{try{await api('logout','POST',{});location.reload();}catch(e){showToast(e.message);}});
 function byId(collection, id) { return data[collection].find(item => item.id === id); }
-function today() { return new Date().toISOString().slice(0, 10); }
+function today() { const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()); const part = type => parts.find(p => p.type === type).value; return `${part('year')}-${part('month')}-${part('day')}`; }
 function money(value) { return new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', maximumFractionDigits: 2 }).format(value || 0); }
 function displayDate(value) { if (!value) return '—'; return new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00`)); }
 function slug(value) { return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-'); }
@@ -42,9 +46,10 @@ document.querySelector('#mobile-menu').addEventListener('click', event => {
 });
 
 document.querySelectorAll('[data-quick]').forEach(button => button.addEventListener('click', () => openForm(button.dataset.quick)));
-document.querySelector('.close-dialog').addEventListener('click', () => dialog.close());
-document.querySelector('.close-action').addEventListener('click', () => dialog.close());
-dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+document.querySelector('.close-dialog').addEventListener('click', () => { if (!savingRecord) dialog.close(); });
+document.querySelector('.close-action').addEventListener('click', () => { if (!savingRecord) dialog.close(); });
+dialog.addEventListener('click', event => { if (event.target === dialog && !savingRecord) dialog.close(); });
+dialog.addEventListener('cancel', event => { if (savingRecord) event.preventDefault(); });
 
 const formConfig = {
   client: { title: 'Registrar cliente responsable', eyebrow: 'HU01 · Registro de cliente', collection: 'clients', prefix: 'CL', fields: [
@@ -88,7 +93,8 @@ const formConfig = {
 };
 
 function openForm(type, id = null) {
- if(!canWrite(type))return;
+ if(savingRecord || !canWrite(type))return;
+  paymentRequestId = type === 'payment' ? newRequestId() : null;
   currentType = type;
   editingId = id;
   const config = formConfig[type];
@@ -290,6 +296,11 @@ function fileToBase64(file) {
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
+  if (savingRecord) return;
+  savingRecord = true;
+  const btn = form.querySelector('[type=submit]');
+  btn.disabled = true;
+  try {
   const config = formConfig[currentType];
   const formData = new FormData(form);
 
@@ -358,8 +369,11 @@ form.addEventListener('submit', async event => {
 
   // El mapa original solo guarda la direccion; conservar coordenadas previas si la direccion no cambia.
   for(const key of ["latitude","longitude","pickupLatitude","pickupLongitude","destinationLatitude","destinationLongitude"]) delete record[key];
-  const btn=form.querySelector('[type=submit]');btn.disabled=true;
-  try{applyState(await api(config.collection+(editingId?'/'+encodeURIComponent(editingId):''),editingId?'PUT':'POST',record));dialog.close();showToast('Registro guardado correctamente.');}catch(e){document.querySelector('#form-message').textContent=e.message;}finally{btn.disabled=false;}
+  if (currentType === 'payment') record.requestId = paymentRequestId;
+  applyState(await api(config.collection+(editingId?'/'+encodeURIComponent(editingId):''),editingId?'PUT':'POST',record));
+  dialog.close();showToast('Registro guardado correctamente.');
+  } catch(e) { document.querySelector('#form-message').textContent = e.message; }
+  finally { savingRecord = false; btn.disabled = false; }
 });
 
 function createId(type, config) {
@@ -458,7 +472,7 @@ Precio contratado: ${money(r.price)}
 Abonos: ${money(paid)}
 Devoluciones: ${money(refund)}
 Saldo: ${money(r.status==='Cancelada'?0:Math.max(0,Number(r.price)-paid+refund))}`);document.querySelector('#detail-dialog').showModal();}
-document.addEventListener('click',async event=>{const edit=event.target.closest('[data-edit]'),cancel=event.target.closest('[data-cancel]'),refund=event.target.closest('[data-refund]'),det=event.target.closest('[data-detail]'),request=event.target.closest('[data-request]');if(edit){openForm(edit.dataset.edit,edit.dataset.id);return;}if(det){detail(byId('reservations',det.dataset.detail));return;}try{if(cancel){const reason=prompt('Motivo de cancelación:');if(!reason?.trim())return;applyState(await api('reservations/'+cancel.dataset.cancel+'/cancel','POST',{reason}));}if(refund){const amount=Number(prompt('Monto efectivamente devuelto:'));if(!amount)return;const reference=prompt('Referencia del comprobante de devolución:');if(!reference?.trim())return;if(!confirm('¿Confirmas que el dinero ya fue devuelto?'))return;applyState(await api('reservations/'+refund.dataset.refund+'/refund','POST',{amount,reference}));}if(request)applyState(await api('requests/'+request.dataset.request+'/status','POST',{status:request.dataset.next}));}catch(e){showToast(e.message);}});
+document.addEventListener('click',async event=>{const edit=event.target.closest('[data-edit]'),cancel=event.target.closest('[data-cancel]'),refund=event.target.closest('[data-refund]'),det=event.target.closest('[data-detail]'),request=event.target.closest('[data-request]');if(edit){openForm(edit.dataset.edit,edit.dataset.id);return;}if(det){detail(byId('reservations',det.dataset.detail));return;}if(!(cancel||refund||request)||changingRecord)return;changingRecord=true;try{if(cancel){const reason=prompt('Motivo de cancelación:');if(!reason?.trim())return;applyState(await api('reservations/'+cancel.dataset.cancel+'/cancel','POST',{reason}));}if(refund){const amount=Number(prompt('Monto efectivamente devuelto:'));if(!amount)return;const reference=prompt('Referencia del comprobante de devolución:');if(!reference?.trim())return;if(!confirm('¿Confirmas que el dinero ya fue devuelto?'))return;applyState(await api('reservations/'+refund.dataset.refund+'/refund','POST',{amount,reference}));}if(request)applyState(await api('requests/'+request.dataset.request+'/status','POST',{status:request.dataset.next}));}catch(e){showToast(e.message);}finally{changingRecord=false;}});
 document.addEventListener('change',async e=>{if(!e.target.matches('[data-status-for]'))return;const r=byId('reservations',e.target.dataset.statusFor),status=e.target.value;if(status===r.status)return;if(!confirm('¿Confirmar cambio de estado?')){e.target.value=r.status;return;}try{applyState(await api('reservations/'+r.id+'/status','POST',{status}));}catch(ex){e.target.value=r.status;showToast(ex.message);}});
 document.querySelector('#detail-close').addEventListener('click',()=>document.querySelector('#detail-dialog').close());
 document.querySelector('#tracking-search').addEventListener('input',()=>{renderTracking();applyPermissions();});document.querySelector('#active-only').addEventListener('change',()=>{renderServices();applyPermissions();});
@@ -475,7 +489,7 @@ document.querySelector('#global-search').addEventListener('input', event => {
     ...data.reservations.map(item => ({ view: 'reservations', text: `${item.id} ${byId('clients', item.clientId)?.name}` })),
     ...data.pickups.map(item => ({ view: 'pickups', text: `${item.id} ${byId('deceased', item.deceasedId)?.name || ''} ${byId('clients', item.clientId)?.name || ''} ${item.pickupAddress || ''} ${item.destinationAddress || ''} ${item.status || ''}` })),
     ...data.services.map(item => ({ view: 'services', text: item.name }))
-  ].find(item => item.text.toLowerCase().includes(query));
+  ].find(item => permissions[currentUser?.role]?.includes(item.view) && item.text.toLowerCase().includes(query));
   if(match){showView(match.view);const filter=document.querySelector(`#view-${match.view} [data-table-filter]`);if(filter){filter.value=query;filter.dispatchEvent(new Event('input'));}else if(match.view==='services'){document.querySelectorAll('#services-grid article').forEach(el=>el.hidden=!el.textContent.toLowerCase().includes(query));}}
 });
 

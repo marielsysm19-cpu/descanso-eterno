@@ -1,0 +1,21 @@
+AUDITORIA LOCAL — Descanso Eterno / 27284d2
+Baseline sobre respaldo original:
+BASELINE DEFECT REPRODUCED: dos envíos de asistencia crean dos peticiones HTTP
+
+Posparche:
+PASS JS-01 asistencia: envío único, reintento conserva clave, operación nueva cambia clave
+PASS JS-02 pagos: envío único, reintento conserva clave, botón se rehabilita
+PASS JS-03 búsqueda: ignora módulo no autorizado y encuentra reserva
+PASS JS-04 fecha: usa Lima, no UTC
+PASS JS-SYNTAX-01
+PASS JS-SYNTAX-02
+PASS PY-SYNTAX-01
+PASS DIFF-CHECK (git -c core.autocrlf=true diff --check; aviso CRLF para probar_api.py)
+PASS MAP-STATIC: funciones originales intactas
+PASS SQL-STATIC: los dos esquemas PostgreSQL coinciden
+BLOCKED Maven no instalado
+BLOCKED cliente PostgreSQL no instalado; Docker no instalado
+
+Nota: el DOM y las peticiones fetch son simulados en pruebas JS, no se ha hecho una prueba de integración de navegador/servidor/BD. Ningún resultado de API se inventó. Las demás pruebas son de sintaxis o comparación de código.
+
+Validación adicional del empaquetado: script en modo verificación y aplicación sobre copia original del ZIP; huellas posparche coinciden y pruebas JS repetidas aprobadas. No se ejecutó en Windows del usuario.

@@ -31,7 +31,28 @@ dialog?.addEventListener('click', (event) => {
 });
 dialog?.addEventListener('close', () => document.body.classList.remove('dialog-open'));
 
-form?.addEventListener('submit',async event=>{event.preventDefault();const status=form.querySelector('.form-status');try{const res=await fetch('/api/assistance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const obj=await res.json();if(!res.ok)throw new Error(obj.error||'No se pudo registrar');status.textContent='Solicitud registrada: '+obj.id;form.reset();}catch(e){status.textContent=e.message;}});
+let sendingAssistance = false;
+let assistanceRequestId = null;
+function newAssistanceRequestId() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); }
+form?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (sendingAssistance) return;
+  sendingAssistance = true;
+  const button = form.querySelector('[type=submit]');
+  const status = form.querySelector('.form-status');
+  if (button) button.disabled = true;
+  try {
+    assistanceRequestId ||= newAssistanceRequestId();
+    const body = {...Object.fromEntries(new FormData(form)), requestId: assistanceRequestId};
+    const res = await fetch('/api/assistance', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const obj = await res.json();
+    if (!res.ok) throw new Error(obj.error || 'No se pudo registrar');
+    status.textContent = 'Solicitud registrada: ' + obj.id;
+    form.reset();
+    assistanceRequestId = null;
+  } catch(e) { status.textContent = e.message; }
+  finally { sendingAssistance = false; if (button) button.disabled = false; }
+});
 
 let toastTimer;
 function showToast(message) {

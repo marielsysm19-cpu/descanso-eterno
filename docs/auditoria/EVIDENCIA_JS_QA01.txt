@@ -1,0 +1,6 @@
+Ejecución sobre los archivos del parche QA 01 adjunto, DOM simulado (no navegador real).
+
+PASS JS-01 asistencia: envío único, reintento conserva clave, operación nueva cambia clave
+PASS JS-02 pagos: envío único, reintento conserva clave, botón se rehabilita
+PASS JS-03 búsqueda: ignora módulo no autorizado y encuentra reserva
+PASS JS-04 fecha: usa Lima, no UTC
