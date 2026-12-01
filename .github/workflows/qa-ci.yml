@@ -65,7 +65,15 @@ jobs:
         run: |
           set -euo pipefail
           node docs/auditoria/pruebas_frontend.cjs 2>&1 | tee qa-evidence/frontend.log
-      - name: Pruebas de API con PostgreSQL aislado
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar Playwright
+        run: |
+          python3 -m pip install playwright==1.65.2
+          python3 -m playwright install --with-deps chromium
+      - name: Pruebas API y Playwright con PostgreSQL aislado
         shell: bash
         run: |
           set -euo pipefail
@@ -87,6 +95,8 @@ jobs:
           done
           if [ "$ready" != 1 ]; then cat qa-evidence/servidor.log; exit 1; fi
           python3 -c "import os, getpass, runpy; getpass.getpass=lambda *args, **kwargs: os.environ['DESCANSO_ADMIN_PASSWORD']; runpy.run_path('docs/integracion/probar_api.py', run_name='__main__')" 2>&1 | tee qa-evidence/api.log
+          export DESCANSO_E2E_OUT="$GITHUB_WORKSPACE/qa-evidence/playwright"
+          python3 -c "import os, getpass, runpy; getpass.getpass=lambda *args, **kwargs: os.environ['DESCANSO_ADMIN_PASSWORD']; runpy.run_path('docs/auditoria/pruebas_navegador.py', run_name='__main__')" 2>&1 | tee qa-evidence/playwright.log
       - name: Guardar evidencias
         if: always()
         uses: actions/upload-artifact@v4

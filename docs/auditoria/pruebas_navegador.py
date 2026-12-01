@@ -10,7 +10,7 @@ BASE = 'http://127.0.0.1:8001'
 if os.getenv('DESCANSO_TEST_DB_CONFIRMED') != 'SI':
     sys.exit('Confirma primero que el servidor 8001 usa descanso_eterno_qa; define DESCANSO_TEST_DB_CONFIRMED=SI.')
 TOKEN = uuid.uuid4().hex[:10]
-OUT = Path.home() / 'Downloads' / ('Descanso_Eterno_Evidencias_' + TOKEN)
+OUT = Path(os.getenv('DESCANSO_E2E_OUT', str(Path.home() / 'Downloads'))) / ('Descanso_Eterno_Evidencias_' + TOKEN)
 OUT.mkdir(parents=True, exist_ok=False)
 ADMIN = os.getenv('DESCANSO_ADMIN_EMAIL', 'admin@descansoeterno.pe')
 PW = getpass.getpass('Contraseña del administrador de PRUEBAS: ')
@@ -255,7 +255,7 @@ CASES=[
 def main():
     global page,ctx
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(headless=False)
+        browser=pw.chromium.launch(headless=os.getenv('CI') == 'true')
         try:
             ctx=browser.new_context(viewport={'width':1440,'height':960},timezone_id='America/Lima')
             # Evita enviar direcciones de QA o descargar recursos externos. Solo el proveedor externo se simula/bloquea.
