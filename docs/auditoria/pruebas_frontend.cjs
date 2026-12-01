@@ -43,4 +43,5 @@ function setup(file, formSelector, payload) {
   s.element('#global-search').handlers.input({target:{value:'familia'}});assert.equal(vm.runInContext('selectedView',s.ctx),'reservations');console.log('PASS JS-03 búsqueda: ignora módulo no autorizado y encuentra reserva');
   s.ctx.Date=class extends Date { constructor(...args){super(...(args.length?args:['2026-12-02T02:00:00Z']));} };
   assert.equal(vm.runInContext('today()',s.ctx),'2026-12-01');console.log('PASS JS-04 fecha: usa Lima, no UTC');
+  for(const [type,num,ok] of [['DNI','01234567',true],['DNI','1234567',false],['CE','012345678',true],['CE','12345678',false],['PASAPORTE','AB12345',true],['PASAPORTE','AB/123',false],['SIN_DOCUMENTO','',false],['OTRO','ABC123',false],['DNI','',false],['','12345678',false],['SIN_DOCUMENTO','12345678',false],['RUC','20552103816',true],['RUC','20123456789',false]])assert.equal(vm.runInContext(`validDocument(${JSON.stringify(type)},${JSON.stringify(num)})`,s.ctx),ok,type+' '+num);console.log('PASS JS-05 formatos de documentos');
 })().catch(e=>{console.error(e);process.exitCode=1;});

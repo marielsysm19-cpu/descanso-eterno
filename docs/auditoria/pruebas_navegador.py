@@ -10,6 +10,7 @@ BASE = 'http://127.0.0.1:8001'
 if os.getenv('DESCANSO_TEST_DB_CONFIRMED') != 'SI':
     sys.exit('Confirma primero que el servidor 8001 usa descanso_eterno_qa; define DESCANSO_TEST_DB_CONFIRMED=SI.')
 TOKEN = uuid.uuid4().hex[:10]
+NAME_TOKEN = TOKEN.translate(str.maketrans('0123456789','ghijklmnop'))
 OUT = Path(os.getenv('DESCANSO_E2E_OUT', str(Path.home() / 'Downloads'))) / ('Descanso_Eterno_Evidencias_' + TOKEN)
 OUT.mkdir(parents=True, exist_ok=False)
 ADMIN = os.getenv('DESCANSO_ADMIN_EMAIL', 'admin@descansoeterno.pe')
@@ -18,8 +19,8 @@ if not PW: sys.exit('Contraseña vacía.')
 # Peru tiene UTC-05 todo el año; no depende de datos de zona horaria de Windows.
 TODAY = dt.datetime.now(dt.timezone(dt.timedelta(hours=-5))).date()
 FUTURE = (TODAY + dt.timedelta(days=7)).isoformat()
-N = {'service':'Servicio QA '+TOKEN, 'client':'Cliente QA '+TOKEN,
-     'deceased':'Fallecido QA '+TOKEN, 'email':TOKEN+'@example.test',
+N = {'service':'Servicio QA '+TOKEN, 'client':'Cliente QA '+NAME_TOKEN,
+     'deceased':'Fallecido QA '+NAME_TOKEN, 'email':TOKEN+'@example.test',
      'user':'Operador QA '+TOKEN, 'useremail':TOKEN+'-op@example.test',
      'userpw':'QA-Auto-'+uuid.uuid4().hex}
 results = []; js_errors = []; ids = {}; page = None; ctx = None
@@ -133,7 +134,7 @@ def t_catalog():
     view('services'); expect(page.locator('#services-grid article').filter(has_text=N['service'])).to_contain_text('Disponible')
 
 def t_client():
-    form_open('clients','client'); set_fields(name=N['client'],document='',phone='+51999999999',email=N['email'],address='Dirección ficticia QA '+TOKEN,serviceId=ids['service'],source='Otro',contactMethod='Llamada')
+    form_open('clients','client'); set_fields(name=N['client'],documentType='PASAPORTE',documentCountry='PE',document='CL'+TOKEN.upper(),phone='+51999999999',email=N['email'],address='Dirección ficticia QA '+TOKEN,serviceId=ids['service'],source='Otro',contactMethod='Llamada')
     submit('clients'); ids['client']=find('clients',email=N['email'])['id']
     expect(page.locator('#clients-table tbody tr').filter(has_text=N['email'])).to_be_visible()
 
@@ -153,13 +154,13 @@ def t_client_edit():
     expect(page.locator('#clients-table tbody tr').filter(has_text=N['email'])).to_contain_text('Interesado')
 
 def t_deceased():
-    form_open('deceased','deceased');set_fields(name=N['deceased'],document='',deathDate=TODAY.isoformat(),clientId=ids['client']);submit('deceased')
+    form_open('deceased','deceased');set_fields(name=N['deceased'],documentType='PASAPORTE',documentCountry='PE',document='FA'+TOKEN.upper(),birthDate='1980-01-01',deathDate=TODAY.isoformat(),deathPlace='Lugar QA',relationship='Hijo/a',certificateReference='QA-'+TOKEN,clientId=ids['client']);submit('deceased')
     ids['deceased']=find('deceased',name=N['deceased'])['id'];check(find('deceased',id=ids['deceased'])['clientId']==ids['client'],'Asociación incorrecta')
     expect(page.locator('#deceased-table tbody tr').filter(has_text=N['deceased'])).to_be_visible()
 
 def t_death_negative():
-    form_open('deceased','deceased');set_fields(name='Futuro QA '+TOKEN,document='',deathDate='2099-01-01',clientId=ids['client']);submit('deceased',status=400)
-    check(not any(x['name']=='Futuro QA '+TOKEN for x in state()['deceased']),'Fecha inválida persistida')
+    form_open('deceased','deceased');set_fields(name='Futuro QA '+NAME_TOKEN,documentType='PASAPORTE',documentCountry='PE',document='FUT'+TOKEN.upper(),deathDate='2099-01-01',clientId=ids['client']);check(not field('deathDate').evaluate('(e)=>e.checkValidity()'),'Fecha futura aceptada por formulario');page.locator('#record-form [type=submit]').click()
+    check(not any(x['name']=='Futuro QA '+NAME_TOKEN for x in state()['deceased']),'Fecha inválida persistida')
 
 def reservation(key, hour):
     form_open('reservations','reservation');set_fields(clientId=ids['client'],deceasedId=ids['deceased'],serviceId=ids['service'],date=FUTURE,time=hour);submit('reservations')
@@ -224,6 +225,38 @@ def t_dashboard():
     page.reload(wait_until='domcontentloaded');expect(page.locator('#app-shell')).to_be_visible();view('dashboard');d=state();expected=[sum(x['status'] not in ('Finalizado','Cancelada') for x in d['reservations']),len(d['clients']),sum(x['active'] for x in d['services']),len(d['pickups'])]
     expect(page.locator('#metrics .metric-card strong')).to_have_text([str(x) for x in expected]);view('clients');expect(page.locator('#clients-table tbody tr').filter(has_text=N['email'])).to_be_visible()
 
+def t_document_lookup():
+    form_open('clients','client'); check(field('documentType').locator('option').evaluate_all('(opts)=>opts.map(o=>o.value)')==['','DNI','CE','PASAPORTE','RUC'],'Tipos de documento incorrectos'); set_fields(documentType='DNI',document='12345678')
+    # Simulacion explicita del endpoint interno: no se consultan datos personales ni se usa token.
+    url=BASE+'/api/documents/lookup'
+    def respond(route):
+        check(route.request.post_data_json=={'documentType':'DNI','document':'12345678'},'Consulta incorrecta')
+        route.fulfill(status=200,json={'name':'Persona Ficticia QA'})
+    page.route(url,respond)
+    try:
+        field('document').press('Enter');expect(field('name')).to_have_value('Persona Ficticia QA')
+        expect(page.locator('#record-dialog')).to_be_visible()
+    finally:page.unroute(url,respond)
+    set_fields(documentType='PASAPORTE',documentCountry='PE',document='PX'+TOKEN.upper());expect(field('document')).to_have_value('PX'+TOKEN.upper())
+    check(field('document').evaluate('(e)=>e.checkValidity()'),'Pasaporte alfanumerico invalido')
+    close_form()
+
+def t_document_fallback():
+    form_open('clients','client');set_fields(documentType='CE',document='012345678')
+    url=BASE+'/api/documents/lookup'
+    handler=lambda route:route.fulfill(status=503,json={'error':'Consulta externa no disponible'})
+    page.route(url,handler)
+    try:
+        field('document').press('Enter');expect(page.locator('#record-form .field-help').filter(has_text='Puedes continuar manualmente')).to_be_visible()
+        set_fields(name='Registro Manual');expect(field('name')).to_have_value('Registro Manual')
+    finally:page.unroute(url,handler)
+    close_form()
+
+def t_birth_negative():
+    form_open('deceased','deceased');set_fields(documentType='PASAPORTE',documentCountry='PE',document='BN'+TOKEN.upper(),name='Nacimiento QA '+NAME_TOKEN,deathDate=TODAY.isoformat(),birthDate='2099-01-01',clientId=ids['client'])
+    check(not field('birthDate').evaluate('(e)=>e.checkValidity()'),'Nacimiento posterior aceptado')
+    close_form()
+
 def t_logout():
     page.locator('#logout').click();expect(page.locator('#login-screen')).to_be_visible();check(ctx.request.get(BASE+'/api/state').status==401,'Sesión no cerrada')
 
@@ -236,6 +269,7 @@ CASES=[
 ('E2E-06','HU03','Modificar etapa del cliente',t_client_edit,('E2E-04',)),
 ('E2E-07','CV-10','Registrar fallecido asociado al cliente',t_deceased,('E2E-04',)),
 ('E2E-08','CV-10','Rechazar fecha de fallecimiento futura',t_death_negative,('E2E-04',)),
+('E2E-25','CV-10','Nacimiento posterior al fallecimiento rechazado',t_birth_negative,('E2E-04',)),
 ('E2E-09','CV-16','Registrar reserva',t_reservation,('E2E-07',)),
 ('E2E-10','CV-17','Consultar reserva y detalle',t_consult,('E2E-09',)),
 ('E2E-11','HU09','Modificar horario de reserva',t_res_edit,('E2E-09',)),
@@ -249,6 +283,8 @@ CASES=[
 ('E2E-19','CV-29','Registrar usuario de pruebas',t_user,('E2E-01',)),
 ('E2E-20','HU17','Modificar rol y verificar permisos',t_roles,('E2E-19',)),
 ('E2E-21','Complementaria','Indicadores y persistencia tras recarga',t_dashboard,('E2E-04',)),
+('E2E-23','CV-9','Autocompletar con Enter (respuesta simulada)',t_document_lookup,('E2E-01',)),
+('E2E-24','CV-9','Registro manual si consulta falla (simulada)',t_document_fallback,('E2E-01',)),
 ('E2E-22','CV-28','Cerrar sesión',t_logout,('E2E-01',)),
 ]
 

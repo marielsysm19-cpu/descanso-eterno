@@ -1,4 +1,4 @@
-let data = {clients:[],deceased:[],services:[],reservations:[],pickups:[],payments:[],refunds:[],users:[],requests:[]};
+let data = {clients:[],deceased:[],services:[],reservations:[],pickups:[],payments:[],refunds:[],users:[],requests:[],resources:[],audit:[]};
 let currentUser=null;
 let currentType = '';
 let editingId = null;
@@ -15,7 +15,7 @@ const toast = document.querySelector('#system-toast');
 async function api(path,method='GET',body){const res=await fetch('/api/'+path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const obj=await res.json();if(!res.ok)throw new Error(obj.error||'No se pudo completar la operación');return obj;}
 const permissions={Administrador:['clients','deceased','services','reservations','pickups','tracking','payments','users','requests'],Atención:['clients','deceased','services','reservations','pickups','tracking','payments','requests'],Operaciones:['services','reservations','pickups','tracking']};
 function canWrite(type){return currentUser?.role==='Administrador'||currentUser?.role==='Atención'&&['client','deceased','reservation','pickup','payment'].includes(type)||currentUser?.role==='Operaciones'&&['service','pickup'].includes(type);}
-function applyPermissions(){if(!currentUser)return;document.querySelectorAll('[data-view]').forEach(b=>b.hidden=b.dataset.view!=='dashboard'&&!permissions[currentUser.role].includes(b.dataset.view));document.querySelectorAll('[data-quick],[data-edit]').forEach(b=>b.hidden=!canWrite(b.dataset.quick||b.dataset.edit));document.querySelectorAll('[data-cancel]').forEach(b=>b.hidden=!canWrite('reservation'));document.querySelectorAll('[data-refund]').forEach(b=>b.hidden=currentUser.role!=='Administrador');document.querySelectorAll('[data-status-for]').forEach(b=>b.disabled=currentUser.role==='Atención');document.querySelector('.sidebar-footer strong').textContent=currentUser.name;document.querySelector('.sidebar-footer small').textContent=currentUser.role;document.querySelector('.prototype-pill').textContent='PostgreSQL';document.querySelector('#view-dashboard h1').textContent='Bienvenido/a, '+currentUser.name.split(' ')[0];}
+function applyPermissions(){if(!currentUser)return;document.querySelectorAll('[data-view]').forEach(b=>b.hidden=b.dataset.view!=='dashboard'&&!permissions[currentUser.role].includes(b.dataset.view));document.querySelectorAll('[data-quick],[data-edit]').forEach(b=>b.hidden=!canWrite(b.dataset.quick||b.dataset.edit)||(b.dataset.quick==='service'&&currentUser.role==='Operaciones'));document.querySelectorAll('[data-cancel]').forEach(b=>b.hidden=!canWrite('reservation'));document.querySelectorAll('[data-refund]').forEach(b=>b.hidden=currentUser.role!=='Administrador');document.querySelectorAll('[data-status-for]').forEach(b=>b.disabled=currentUser.role==='Atención');document.querySelector('.sidebar-footer strong').textContent=currentUser.name;document.querySelector('.sidebar-footer small').textContent=currentUser.role;document.querySelector('.prototype-pill').textContent='PostgreSQL';document.querySelector('#view-dashboard h1').textContent='Bienvenido/a, '+currentUser.name.split(' ')[0];}
 function applyState(result){data=result.data;currentUser=result.user;renderAll();applyPermissions();}
 function enter(result){document.querySelector('#login-screen').hidden=true;appShell.hidden=false;applyState(result);showView('dashboard');}
 document.querySelector('#login-form').addEventListener('submit',async e=>{e.preventDefault();const error=document.querySelector('#login-error');error.textContent='';try{enter(await api('login','POST',{email:document.querySelector('#login-email').value,password:document.querySelector('#login-password').value}));}catch(ex){error.textContent=ex.message;}});
@@ -55,7 +55,9 @@ const formConfig = {
   client: { title: 'Registrar cliente responsable', eyebrow: 'HU01 · Registro de cliente', collection: 'clients', prefix: 'CL', fields: [
     ['funnelStage', 'Etapa del embudo', ['Entrante', 'Interesado', 'Ofertado', 'Ganado', 'Perdido'], true],
     ['name', 'Nombres y apellidos', 'text', true, 'full'],
-    ['document', 'Documento de identidad (opcional)', 'text', false],
+    ['documentType', 'Tipo de documento', ['DNI','CE','PASAPORTE','RUC'], true],
+    ['document', 'Número de documento', 'text', true],
+    ['documentCountry', 'País emisor del pasaporte', 'countries', false],
     ['phone', 'Teléfono internacional', 'tel', true],
     ['email', 'Correo electrónico', 'email', true],
     ['address', 'Dirección', 'text', true, 'full'],
@@ -66,13 +68,14 @@ const formConfig = {
     ['photo', 'Foto del cliente', 'file', false, 'full']
   ]},
   deceased: { title: 'Registrar persona fallecida', eyebrow: 'HU02 · Asociación familiar', collection: 'deceased', prefix: 'FA', fields: [
-    ['name', 'Nombres y apellidos', 'text', true, 'full'], ['document', 'Documento (opcional)', 'text', false], ['deathDate', 'Fecha de fallecimiento', 'date', true], ['clientId', 'Cliente responsable', 'clients', true, 'full']
+    ['name', 'Nombres y apellidos', 'text', true, 'full'], ['documentType', 'Tipo de documento', ['DNI','CE','PASAPORTE'], true], ['document', 'Número de documento', 'text', true], ['documentCountry', 'País emisor del pasaporte', 'countries', false], ['birthDate','Fecha de nacimiento (si se conoce)','date',false], ['deathDate', 'Fecha de fallecimiento', 'date', true], ['deathPlace','Lugar de fallecimiento','text',false,'full'], ['clientId', 'Cliente responsable', 'clients', true, 'full'], ['relationship','Parentesco o relación del responsable',['Cónyuge','Hijo/a','Padre/madre','Hermano/a','Otro familiar','Representante autorizado'],false], ['certificateReference','Referencia del certificado de defunción','text',false]
   ]},
   service: { title: 'Registrar servicio funerario', eyebrow: 'HU04 · Catálogo de servicios', collection: 'services', prefix: 'SV', fields: [
-    ['name', 'Nombre del servicio', 'text', true, 'full'], ['description', 'Descripción', 'textarea', true, 'full'], ['price', 'Precio', 'number', true], ['durationMinutes', 'Duración en minutos', 'number', true], ['active', 'Servicio disponible', 'checkbox', false]
+    ['name', 'Nombre del servicio', 'text', true, 'full'], ['description', 'Descripción', 'textarea', true, 'full'], ['price', 'Precio', 'number', true], ['durationMinutes', 'Duración total en minutos', 'number', true], ['serviceKind','Tipo de servicio',['GENERAL','VELORIO','ENTIERRO','CREMACION','INTEGRAL'],true], ['resourceIds','Recursos necesarios (1 unidad de cada seleccionado)','resourceList',false,'full'], ['active', 'Servicio disponible', 'checkbox', false]
   ]},
+  resource: {title:'Registrar recurso',eyebrow:'Capacidad y disponibilidad',collection:'resources',prefix:'RE',fields:[['name','Nombre del recurso o grupo','text',true,'full'],['kind','Tipo',['REUTILIZABLE','CONSUMIBLE'],true],['capacity','Capacidad total / unidades acumuladas','number',true],['bufferMinutes','Minutos de preparación después del servicio','number',true],['active','Recurso activo','checkbox',false]]},
   reservation: { title: 'Registrar reserva', eyebrow: 'HU07 · Contratación', collection: 'reservations', prefix: 'RS', fields: [
-    ['clientId', 'Cliente responsable', 'clients', true], ['deceasedId', 'Persona fallecida', 'deceased', true], ['serviceId', 'Servicio', 'services', true, 'full'], ['date', 'Fecha', 'date', true], ['time', 'Hora', 'time', true]
+    ['clientId', 'Cliente responsable', 'clients', true], ['deceasedId', 'Persona fallecida', 'deceased', true], ['serviceId', 'Servicio', 'services', true, 'full'], ['date', 'Inicio del servicio: fecha', 'date', true], ['time', 'Inicio del servicio: hora', 'time', true], ['wakeStart','Inicio del velorio','datetime-local',false], ['wakeEnd','Fin del velorio','datetime-local',false], ['dispositionType','Destino final',['Entierro','Cremación'],false], ['dispositionAt','Fecha y hora del entierro o cremación','datetime-local',false]
   ]},
   pickup: { title: 'Registrar solicitud de recojo', eyebrow: 'Recojo y traslado del fallecido', collection: 'pickups', prefix: 'RC', fields: [
     ['deceasedId', 'Persona fallecida', 'deceased', true, 'full'],
@@ -99,6 +102,8 @@ function openForm(type, id = null) {
   editingId = id;
   const config = formConfig[type];
   const current = id ? { ...byId(config.collection, id) } : {};
+
+  if (['client','deceased'].includes(type)) current.documentType = ['DNI','CE','PASAPORTE','RUC'].includes(current.documentType) ? current.documentType : '';
 
   if (type === 'client' && !id) {
     current.funnelStage = 'Entrante';
@@ -147,17 +152,84 @@ function openForm(type, id = null) {
     }
   }
 
-  if(type==='service'&&!id)form.elements.durationMinutes.value=120;
+  if(type==='service'&&!id){form.elements.durationMinutes.value=120;form.elements.serviceKind.value='GENERAL';}
+  if(type==='service'&&currentUser.role==='Operaciones'){form.elements.price.readOnly=true;form.elements.durationMinutes.readOnly=true;form.elements.serviceKind.disabled=true;form.elements.resourceIds.disabled=true;}
+  if(type==='resource'&&!id){form.elements.kind.value='REUTILIZABLE';form.elements.capacity.value=1;form.elements.bufferMinutes.value=0;}
+  if(type==='resource'){const kind=form.elements.kind,buffer=form.elements.bufferMinutes;const sync=()=>{if(kind.value==='CONSUMIBLE')buffer.value=0;buffer.readOnly=kind.value==='CONSUMIBLE';};kind.addEventListener('change',sync);sync();}
+  if(type==='reservation')preparePlanForm(current);
   if(type==='user'&&!id)form.elements.password.required=true;
   if(type==='reservation'){const c=form.elements.clientId,f=form.elements.deceasedId;const sync=()=>{const v=f.value;f.innerHTML='<option value="">Selecciona</option>'+data.deceased.filter(x=>x.clientId===c.value).map(x=>`<option value="${x.id}" ${x.id===v?'selected':''}>${escapeHtml(x.name)}</option>`).join('');};c.addEventListener('change',sync);sync();}
+  if (['client','deceased'].includes(type)) prepareDocumentForm(current);
+  if (type === 'deceased') {
+    const d=form.elements.deathDate,b=form.elements.birthDate; d.max=today(); d.min=current.deathDate && current.deathDate<'1900-01-01'?current.deathDate:'1900-01-01';b.min='1800-01-01';const sync=()=>{b.max=d.value||today();};d.addEventListener('change',sync);sync();
+  }
+  if (['reservation','pickup'].includes(type)) {
+    const d=form.elements.date; d.min=current.date && current.date<today()?current.date:today();
+  }
   dialog.showModal();
 }
 
+const DOCUMENT_LABELS={DNI:'DNI',CE:'Carné de extranjería (C.E.)',PASAPORTE:'Pasaporte',RUC:'RUC (empresa o contribuyente)',LEGADO:'Documento anterior sin clasificar'};
+function validDocument(type, value) {
+  const n=String(value||'').trim().toUpperCase();
+  if(type==='DNI')return /^\d{8}$/.test(n)&&!/^0+$/.test(n);
+  if(type==='CE')return /^\d{9}$/.test(n)&&!/^0+$/.test(n);
+  if(type==='PASAPORTE')return /^[A-Z0-9]{1,20}$/.test(n)&&!/^0+$/.test(n);
+  if(type==='RUC')return /^(10|15|16|17|20)\d{9}$/.test(n)&&(11-[5,4,3,2,7,6,5,4,3,2].reduce((s,w,i)=>s+w*Number(n[i]),0)%11)%10===Number(n[10]);
+  return false;
+}
+function prepareDocumentForm(current) {
+  const type=form.elements.documentType, number=form.elements.document, name=form.elements.name,country=form.elements.documentCountry;
+  const nameLabel=name.closest('label'); const nameText=nameLabel.firstChild;
+  const note=document.createElement('small');note.className='field-help';note.setAttribute('aria-live','polite');
+  const button=document.createElement('button');button.type='button';button.className='action-button';button.textContent='Consultar documento';
+  number.closest('label').append(button,note);
+  let sequence=0,busy=false,lastAutoName=null;
+  const clearAuto=()=>{if(lastAutoName!==null&&name.value===lastAutoName)name.value='';lastAutoName=null;};
+  const sync=()=>{
+    sequence++;busy=false;const t=type.value;
+    number.readOnly=false;number.required=true;country.closest('label').hidden=t!=='PASAPORTE';country.disabled=t!=='PASAPORTE';country.required=t==='PASAPORTE';if(t!=='PASAPORTE')country.value='';
+    number.maxLength=({DNI:8,CE:9,RUC:11})[t]||20;
+    number.inputMode=['DNI','CE','RUC'].includes(t)?'numeric':'text';
+    number.placeholder=({DNI:'8 dígitos',CE:'9 dígitos',RUC:'11 dígitos',PASAPORTE:'Letras y números'})[t]||'';
+    number.setCustomValidity(''); button.disabled=!['DNI','CE','RUC'].includes(t);
+    button.hidden=button.disabled;
+    if(nameText&&nameText.nodeType===3)nameText.textContent=t==='RUC'?'Razón social':'Nombres y apellidos';
+    note.textContent=button.hidden?(t?'Registro manual.':'Selecciona el tipo de documento.'):'Presiona Enter o Consultar para completar el nombre. También puedes registrarlo manualmente.';
+  };
+  type.addEventListener('change',()=>{clearAuto();if(current.documentType||!current.document)number.value='';sync();});
+  number.addEventListener('input',()=>{clearAuto();sequence++;busy=false;number.setCustomValidity('');button.disabled=!['DNI','CE','RUC'].includes(type.value);});
+  const lookup=async()=>{
+    const t=type.value,n=number.value.trim().toUpperCase();if(busy||!['DNI','CE','RUC'].includes(t))return;
+    if(!validDocument(t,n)){number.setCustomValidity('Revisa el número de documento.');number.reportValidity();return;}
+    number.setCustomValidity(''); const seq=++sequence, previous=name.value;busy=true;button.disabled=true;note.textContent='Consultando…';
+    try{
+      const result=await api('documents/lookup','POST',{documentType:t,document:n});
+      if(seq!==sequence||!dialog.open||!number.isConnected||type.value!==t||number.value.trim().toUpperCase()!==n)return;
+      if(name.value===previous&&(!previous.trim()||previous===result.name||confirm('¿Reemplazar el nombre escrito por el resultado de la consulta?'))){name.value=result.name;lastAutoName=result.name;}
+      note.textContent='Consulta recibida. Confirma los datos antes de guardar.';
+    }catch(e){if(seq===sequence&&number.isConnected)note.textContent=e.message+' Puedes continuar manualmente.';}
+    finally{if(seq===sequence){busy=false;button.disabled=false;}}
+  };
+  button.addEventListener('click',lookup);
+  number.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();lookup();}});
+  sync();
+}
+
+
+const COUNTRY_CODES=['AD','AE','AF','AG','AI','AL','AM','AO','AQ','AR','AS','AT','AU','AW','AX','AZ','BA','BB','BD','BE','BF','BG','BH','BI','BJ','BL','BM','BN','BO','BQ','BR','BS','BT','BV','BW','BY','BZ','CA','CC','CD','CF','CG','CH','CI','CK','CL','CM','CN','CO','CR','CU','CV','CW','CX','CY','CZ','DE','DJ','DK','DM','DO','DZ','EC','EE','EG','EH','ER','ES','ET','FI','FJ','FK','FM','FO','FR','GA','GB','GD','GE','GF','GG','GH','GI','GL','GM','GN','GP','GQ','GR','GS','GT','GU','GW','GY','HK','HM','HN','HR','HT','HU','ID','IE','IL','IM','IN','IO','IQ','IR','IS','IT','JE','JM','JO','JP','KE','KG','KH','KI','KM','KN','KP','KR','KW','KY','KZ','LA','LB','LC','LI','LK','LR','LS','LT','LU','LV','LY','MA','MC','MD','ME','MF','MG','MH','MK','ML','MM','MN','MO','MP','MQ','MR','MS','MT','MU','MV','MW','MX','MY','MZ','NA','NC','NE','NF','NG','NI','NL','NO','NP','NR','NU','NZ','OM','PA','PE','PF','PG','PH','PK','PL','PM','PN','PR','PS','PT','PW','PY','QA','RE','RO','RS','RU','RW','SA','SB','SC','SD','SE','SG','SH','SI','SJ','SK','SL','SM','SN','SO','SR','SS','ST','SV','SX','SY','SZ','TC','TD','TF','TG','TH','TJ','TK','TL','TM','TN','TO','TR','TT','TV','TW','TZ','UA','UG','UM','US','UY','UZ','VA','VC','VE','VG','VI','VN','VU','WF','WS','YE','YT','ZA','ZM','ZW'];
+function preparePlanForm(current){
+ const f=form.elements,service=f.serviceId,controls=[f.wakeStart,f.wakeEnd,f.dispositionType,f.dispositionAt];
+ const sync=()=>{const selected=byId('services',service.value),kind=editingId&&current.serviceId===service.value?current.serviceKind:selected?.serviceKind;const wake=['VELORIO','INTEGRAL'].includes(kind),final=['ENTIERRO','CREMACION','INTEGRAL'].includes(kind);f.wakeStart.required=wake;f.wakeEnd.required=wake;f.dispositionType.required=final;f.dispositionAt.required=final||!!f.dispositionType.value;if(kind==='ENTIERRO')f.dispositionType.value='Entierro';if(kind==='CREMACION')f.dispositionType.value='Cremación';const show=!!kind||controls.some(x=>x.value);controls.forEach(x=>x.closest('label').hidden=!show);};
+ service.addEventListener('change',sync);f.dispositionType.addEventListener('change',sync);sync();
+}
 function fieldHtml(name, label, typeDef, required, className, value) {
   const req = required ? 'required' : '';
 
+  if(typeDef==='countries'){const names=new Intl.DisplayNames(['es'],{type:'region'});const options=COUNTRY_CODES.map(code=>[code,names.of(code)]).sort((x,y)=>x[1].localeCompare(y[1],'es'));return `<label class="${className}">${label}<select name="${name}" ${req}><option value="">Selecciona país</option>${options.map(([code,n])=>`<option value="${code}" ${code===value?'selected':''}>${escapeHtml(n)}</option>`).join('')}</select></label>`;}
+  if(typeDef==='resourceList'){const selected=Array.isArray(value)?value:[];return `<label class="${className}">${label}<select multiple name="${name}" size="4">${(data.resources||[]).filter(x=>x.active||selected.includes(x.id)).map(x=>`<option value="${escapeHtml(x.id)}" ${selected.includes(x.id)?'selected':''}>${escapeHtml(x.name)} · ${x.kind==='CONSUMIBLE'?'Stock libre '+x.available:'Capacidad '+x.capacity}</option>`).join('')}</select><small class="field-help">Ctrl + clic para varios. Crea recursos en el catálogo primero. Sin selección: exclusividad por servicio, no inventario.</small></label>`;}
   if (typeDef === 'textarea') {
-    return `<label class="${className}">${label}<textarea name="${name}" rows="3" ${req}>${escapeHtml(value || '')}</textarea></label>`;
+    return `<label class="${className}">${label}<textarea name="${name}" rows="3" maxlength="500" ${req}>${escapeHtml(value || '')}</textarea></label>`;
   }
 
   if (typeDef === 'checkbox') {
@@ -169,7 +241,7 @@ function fieldHtml(name, label, typeDef, required, className, value) {
   }
 
   if (Array.isArray(typeDef)) {
-    return `<label class="${className}">${label}<select name="${name}" ${req}><option value="">Selecciona</option>${typeDef.map(item => `<option value="${escapeHtml(item)}" ${item === value ? 'selected' : ''}>${escapeHtml(item)}</option>`).join('')}</select></label>`;
+    return `<label class="${className}">${label}<select name="${name}" ${req}><option value="">Selecciona</option>${typeDef.map(item => `<option value="${escapeHtml(item)}" ${item === value ? 'selected' : ''}>${escapeHtml(name==='documentType'?DOCUMENT_LABELS[item]:item)}</option>`).join('')}</select></label>`;
   }
 
   if (data[typeDef]) {
@@ -181,9 +253,11 @@ function fieldHtml(name, label, typeDef, required, className, value) {
   }
 
   let extra = '';
-  if (typeDef === 'number') extra = 'min="0.01" step="0.01"';
+  if (typeDef === 'number') extra = name==='durationMinutes'?'min="15" max="10080" step="1"':name==='capacity'?'min="0" max="100000" step="1"':name==='bufferMinutes'?'min="0" max="1440" step="1"':'min="0.01" max="99999999.99" step="0.01"';
   if (typeDef === 'tel') extra = 'placeholder="+51987654321" pattern="^\\+[1-9][0-9]{7,14}$"';
   if (typeDef === 'email') extra = 'placeholder="cliente@correo.com"';
+  const limits={name:150,email:150,phone:20,address:250,pickupAddress:250,destinationAddress:250,deathPlace:250,certificateReference:80,document:20,password:128};
+  if(limits[name])extra+=` maxlength="${limits[name]}"`;
 
   return `<label class="${className}">${label}<input name="${name}" type="${typeDef}" value="${escapeHtml(value ?? '')}" ${req} ${extra}/></label>`;
 }
@@ -251,7 +325,7 @@ function validateClient(formData) {
   const source = String(formData.get('source') || '').trim();
   const contactMethod = String(formData.get('contactMethod') || '').trim();
 
-  if (name.split(/\s+/).filter(Boolean).length < 2) return 'Ingresa al menos un nombre y un apellido.';
+  if (formData.get('documentType')!=='RUC' && name.split(/\s+/).filter(Boolean).length < 2) return 'Ingresa al menos un nombre y un apellido.';
   if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return 'El teléfono debe usar formato internacional, por ejemplo +51987654321.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Ingresa un correo electrónico válido.';
   if (!address) return 'La dirección es obligatoria.';
@@ -309,6 +383,9 @@ form.addEventListener('submit', async event => {
     formData.set('created', today());
   }
 
+  if(['client','deceased'].includes(currentType)){const type=formData.get('documentType'),n=String(formData.get('document')||'').trim().toUpperCase(); if(!validDocument(type,n)){document.querySelector('#form-message').textContent='Revisa el tipo y número de documento.';return;} formData.set('document',n);}
+  if(currentType==='deceased'&&formData.get('birthDate')&&formData.get('birthDate')>formData.get('deathDate')){document.querySelector('#form-message').textContent='El nacimiento no puede ser posterior al fallecimiento.';return;}
+  if(currentType==='reservation'){const start=formData.get('wakeStart'),end=formData.get('wakeEnd'),final=formData.get('dispositionAt');if((!!start!==!!end)||(start&&end<=start)||(end&&final&&final<end)){document.querySelector('#form-message').textContent='Revisa la secuencia de fechas del velorio y destino final.';return;}}
   const validationError = currentType === 'client'
     ? validateClient(formData)
     : currentType === 'service'
@@ -332,11 +409,13 @@ form.addEventListener('submit', async event => {
       continue;
     }
     if (typeDef === 'file') continue;
+    if(typeDef==='resourceList'){record[name]=Array.from(form.elements[name].selectedOptions,x=>x.value);continue;}
+    if(name==='serviceKind'&&form.elements[name].disabled)continue;
 
     let value = formData.get(name);
     if (typeDef === 'number') value = Number(value);
     if (typeof value === 'string') value = value.trim();
-    record[name] = value;
+    record[name] = name==='documentCountry'&&!value?'':value;
   }
 
   if (currentType === 'client') {
@@ -390,7 +469,7 @@ function createId(type, config) {
 }
 
 function renderAll() {
-  renderMetrics(); renderClients(); renderDeceased(); renderServices(); renderReservations(); renderPickups(); renderTracking(); renderPayments(); renderUsers(); renderRequests();
+  renderMetrics(); renderClients(); renderDeceased(); renderServices(); renderReservations(); renderPickups(); renderTracking(); renderPayments(); renderUsers(); renderRequests(); renderResourcePanel(); renderAuditPanel();
 }
 
 function renderMetrics() {
@@ -419,12 +498,18 @@ function renderClients() {
 }
 
 function renderDeceased() {
-  document.querySelector('#deceased-table tbody').innerHTML = data.deceased.map(item => `<tr><td><strong>${escapeHtml(item.name)}</strong><small>${item.id}</small></td><td>${escapeHtml(item.document || 'No registrado')}</td><td>${displayDate(item.deathDate)}</td><td>${escapeHtml(byId('clients', item.clientId)?.name || 'Sin asociación')}</td><td><button class="action-button" data-edit="deceased" data-id="${item.id}">Editar</button></td></tr>`).join('') || emptyRow(5, 'No hay personas registradas.');
+  document.querySelector('#deceased-table tbody').innerHTML = data.deceased.map(item => `<tr><td><strong>${escapeHtml(item.name)}</strong><small>${item.id}</small></td><td>${escapeHtml(item.document ? ((DOCUMENT_LABELS[item.documentType]||'Documento')+' · '+item.document+(item.documentCountry?' ('+item.documentCountry+')':'')) : 'No registrado')}</td><td>${displayDate(item.deathDate)}</td><td>${escapeHtml(byId('clients', item.clientId)?.name || 'Sin asociación')}</td><td><button class="action-button" data-edit="deceased" data-id="${item.id}">Editar</button></td></tr>`).join('') || emptyRow(5, 'No hay personas registradas.');
   document.querySelector('#deceased-count').textContent = `${data.deceased.length} registros`;
 }
 
+function renderResourcePanel(){
+ const view=document.querySelector('#view-services');if(!view)return;let panel=view.querySelector('#resource-panel');if(!panel){panel=document.createElement('div');panel.id='resource-panel';panel.className='panel';view.append(panel);}
+ const admin=currentUser?.role==='Administrador';panel.innerHTML=`<h2>Recursos e inventario</h2><p>Capacidad simultánea o stock. Vincula los recursos a los servicios del catálogo. Las reservas bloquean una unidad de cada recurso.</p>${admin?'<button class="action-button" data-create-resource>Registrar recurso</button>':''}<div class="table-wrap"><table><thead><tr><th>Recurso</th><th>Tipo</th><th>Capacidad total</th><th>Stock libre</th><th>Preparación</th><th>Estado</th><th></th></tr></thead><tbody>${(data.resources||[]).map(x=>`<tr><td>${escapeHtml(x.name)}</td><td>${x.kind==='CONSUMIBLE'?'Consumible':'Reutilizable'}</td><td>${x.capacity}</td><td>${x.available??'Por horario'}</td><td>${x.bufferMinutes} min</td><td>${x.active?'Activo':'Inactivo'}</td><td>${admin?`<button class="action-button" data-edit="resource" data-id="${escapeHtml(x.id)}">Editar</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7">No hay recursos configurados. Registra el inventario real.</td></tr>'}</tbody></table></div>`;
+ const create=panel.querySelector('[data-create-resource]');if(create)create.addEventListener('click',()=>openForm('resource'));
+}
+function renderAuditPanel(){const view=document.querySelector('#view-users');if(!view||currentUser?.role!=='Administrador')return;let panel=view.querySelector('#audit-panel');if(!panel){panel=document.createElement('div');panel.id='audit-panel';panel.className='panel';view.append(panel);}panel.innerHTML=`<h2>Últimos movimientos de auditoría</h2><div class="table-wrap"><table><thead><tr><th>Usuario (ID)</th><th>Módulo</th><th>Registro</th><th>Acción</th><th>Fecha/hora</th></tr></thead><tbody>${(data.audit||[]).map(x=>`<tr><td>${escapeHtml(x.actorId)}</td><td>${escapeHtml(x.module)}</td><td>${escapeHtml(x.recordId)}</td><td>${escapeHtml(x.action)}</td><td>${escapeHtml(x.at)}</td></tr>`).join('')}</tbody></table></div>`;}
 function renderServices() {
-  document.querySelector('#services-grid').innerHTML = data.services.filter(item=>!document.querySelector('#active-only').checked||item.active).map(item => `<article class="service-admin-card"><header><div><p class="eyebrow">${item.id}</p><h2>${escapeHtml(item.name)}</h2></div><span class="availability ${item.active ? 'active' : 'inactive'}">${item.active ? 'Disponible' : 'Inactivo'}</span></header><p>${escapeHtml(item.description)} · ${item.durationMinutes} min</p><footer><strong>${money(item.price)}</strong><button class="action-button" data-edit="service" data-id="${item.id}">Editar</button></footer></article>`).join('');
+  document.querySelector('#services-grid').innerHTML = data.services.filter(item=>!document.querySelector('#active-only').checked||item.active).map(item => `<article class="service-admin-card"><header><div><p class="eyebrow">${item.id}</p><h2>${escapeHtml(item.name)}</h2></div><span class="availability ${item.active ? 'active' : 'inactive'}">${item.active ? 'Disponible' : 'Inactivo'}</span></header><p>${escapeHtml(item.description)} · ${item.durationMinutes} min</p><p>${escapeHtml(item.serviceKind||'GENERAL')} · Recursos: ${escapeHtml((item.resourceIds||[]).map(id=>byId('resources',id)?.name||id).join(', ')||'No configurados')}</p><footer><strong>${money(item.price)}</strong><button class="action-button" data-edit="service" data-id="${item.id}">Editar</button></footer></article>`).join('');
 }
 
 function renderReservations() {
@@ -467,6 +552,9 @@ Cliente: ${byId('clients',r.clientId)?.name}
 Fallecido: ${byId('deceased',r.deceasedId)?.name}
 Servicio: ${byId('services',r.serviceId)?.name}
 Fecha: ${r.date} ${r.time}
+Velorio: ${r.wakeStart||'No programado'} — ${r.wakeEnd||'—'}
+Destino final: ${r.dispositionType||'No programado'} ${r.dispositionAt||''}
+Recursos: ${(r.resourceIds||[]).map(id=>byId('resources',id)?.name||id).join(', ')||'Sin recursos configurados'}
 Estado operativo: ${r.status}`+(currentUser.role==='Operaciones'?'':`
 Precio contratado: ${money(r.price)}
 Abonos: ${money(paid)}

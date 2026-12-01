@@ -30,3 +30,47 @@ ALTER TABLE pickup_requests ADD COLUMN IF NOT EXISTS destination_latitude numeri
 ALTER TABLE pickup_requests ADD COLUMN IF NOT EXISTS destination_longitude numeric(9,6);
 ALTER TABLE pickup_requests DROP CONSTRAINT IF EXISTS chk_pickup_requests_destination_coords;
 ALTER TABLE pickup_requests ADD CONSTRAINT chk_pickup_requests_destination_coords CHECK ((destination_latitude IS NULL AND destination_longitude IS NULL) OR (destination_latitude IS NOT NULL AND destination_longitude IS NOT NULL AND destination_latitude BETWEEN -90 AND 90 AND destination_longitude BETWEEN -180 AND 180));
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS document_type varchar(20);
+ALTER TABLE clients DROP CONSTRAINT IF EXISTS clients_document_type_check;
+UPDATE clients SET document_type='LEGADO' WHERE document_type IS NULL OR document_type IN ('SIN_DOCUMENTO','OTRO');
+ALTER TABLE clients ALTER COLUMN document_type SET NOT NULL;
+ALTER TABLE clients DROP CONSTRAINT IF EXISTS clients_document_key;
+ALTER TABLE clients ADD CONSTRAINT clients_document_type_check CHECK (document_type='LEGADO' OR (document_type IN ('DNI','CE','PASAPORTE','RUC') AND document IS NOT NULL AND btrim(document)<>''));
+ALTER TABLE deceased ADD COLUMN IF NOT EXISTS document_type varchar(20);
+ALTER TABLE deceased DROP CONSTRAINT IF EXISTS deceased_document_type_check;
+UPDATE deceased SET document_type='LEGADO' WHERE document_type IS NULL OR document_type IN ('SIN_DOCUMENTO','OTRO');
+ALTER TABLE deceased ALTER COLUMN document_type SET NOT NULL;
+ALTER TABLE deceased DROP CONSTRAINT IF EXISTS deceased_document_key;
+ALTER TABLE deceased ADD CONSTRAINT deceased_document_type_check CHECK (document_type='LEGADO' OR (document_type IN ('DNI','CE','PASAPORTE') AND document IS NOT NULL AND btrim(document)<>''));
+
+-- QA03: país del pasaporte; registros anteriores permanecen pendientes de clasificación.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS document_country varchar(2) NOT NULL DEFAULT '';
+ALTER TABLE deceased ADD COLUMN IF NOT EXISTS document_country varchar(2) NOT NULL DEFAULT '';
+DROP INDEX IF EXISTS clients_typed_document_unique;
+DROP INDEX IF EXISTS deceased_typed_document_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS clients_country_document_unique ON clients(document_type,document_country,upper(document)) WHERE document IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS deceased_country_document_unique ON deceased(document_type,document_country,upper(document)) WHERE document IS NOT NULL;
+ALTER TABLE deceased ADD COLUMN IF NOT EXISTS birth_date date;
+ALTER TABLE deceased ADD COLUMN IF NOT EXISTS death_place varchar(250) NOT NULL DEFAULT '';
+ALTER TABLE deceased ADD COLUMN IF NOT EXISTS relationship varchar(80) NOT NULL DEFAULT '';
+ALTER TABLE deceased ADD COLUMN IF NOT EXISTS certificate_reference varchar(80) NOT NULL DEFAULT '';
+ALTER TABLE deceased DROP CONSTRAINT IF EXISTS deceased_birth_check;
+ALTER TABLE deceased ADD CONSTRAINT deceased_birth_check CHECK(birth_date IS NULL OR birth_date<=death_date);
+ALTER TABLE services ADD COLUMN IF NOT EXISTS service_kind varchar(20) NOT NULL DEFAULT 'GENERAL' CHECK(service_kind IN ('GENERAL','VELORIO','ENTIERRO','CREMACION','INTEGRAL'));
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS service_kind varchar(20) NOT NULL DEFAULT 'GENERAL' CHECK(service_kind IN ('GENERAL','VELORIO','ENTIERRO','CREMACION','INTEGRAL'));
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS wake_start timestamp;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS wake_end timestamp;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS disposition_type varchar(20) NOT NULL DEFAULT '';
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS disposition_at timestamp;
+ALTER TABLE reservations DROP CONSTRAINT IF EXISTS reservation_wake_check;
+ALTER TABLE reservations ADD CONSTRAINT reservation_wake_check CHECK((wake_start IS NULL AND wake_end IS NULL) OR (wake_start IS NOT NULL AND wake_end IS NOT NULL AND wake_end>wake_start AND wake_start>=reservation_date+reservation_time AND wake_end<=reservation_date+reservation_time+duration_minutes*interval '1 minute'));
+ALTER TABLE reservations DROP CONSTRAINT IF EXISTS reservation_disposition_check;
+ALTER TABLE reservations ADD CONSTRAINT reservation_disposition_check CHECK((disposition_type='' AND disposition_at IS NULL) OR (disposition_type IN ('Entierro','Cremación') AND disposition_at IS NOT NULL AND disposition_at>=reservation_date+reservation_time AND disposition_at<reservation_date+reservation_time+duration_minutes*interval '1 minute' AND (wake_end IS NULL OR disposition_at>=wake_end)));
+CREATE UNIQUE INDEX IF NOT EXISTS one_disposition_per_deceased ON reservations(deceased_id) WHERE status<>'Cancelada' AND disposition_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS resources(id varchar(20) PRIMARY KEY,name varchar(150) NOT NULL,kind varchar(20) NOT NULL CHECK(kind IN ('REUTILIZABLE','CONSUMIBLE')),capacity integer NOT NULL CHECK(capacity BETWEEN 0 AND 100000),buffer_minutes integer NOT NULL DEFAULT 0 CHECK(buffer_minutes BETWEEN 0 AND 1440),active boolean NOT NULL DEFAULT true,CHECK(kind<>'CONSUMIBLE' OR buffer_minutes=0));
+CREATE UNIQUE INDEX IF NOT EXISTS resources_name_unique ON resources(lower(name));
+CREATE TABLE IF NOT EXISTS service_resources(service_id varchar(20) NOT NULL REFERENCES services(id),resource_id varchar(20) NOT NULL REFERENCES resources(id),PRIMARY KEY(service_id,resource_id));
+CREATE TABLE IF NOT EXISTS reservation_resources(reservation_id varchar(30) NOT NULL REFERENCES reservations(id),resource_id varchar(20) NOT NULL REFERENCES resources(id),buffer_minutes integer NOT NULL CHECK(buffer_minutes BETWEEN 0 AND 1440),PRIMARY KEY(reservation_id,resource_id));
+CREATE INDEX IF NOT EXISTS reservation_resources_resource ON reservation_resources(resource_id);
+CREATE TABLE IF NOT EXISTS audit_log(id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,actor_id varchar(20) NOT NULL,module varchar(30) NOT NULL,record_id varchar(30) NOT NULL,action varchar(20) NOT NULL,changed_at timestamptz NOT NULL DEFAULT now());
