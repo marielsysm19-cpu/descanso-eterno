@@ -241,9 +241,9 @@ class Hu02CompletoTest {
     }
 
     @Test
-    @DisplayName("HU02-18: Aceptar fecha límite del año 1800")
-    void nacimientoLimite1800() {
-        LocalDate nacimiento = LocalDate.of(1800, 1, 1);
+    @DisplayName("HU02-18: Aceptar fecha límite de 130 años")
+    void nacimientoLimite130() {
+        LocalDate nacimiento = fallecimiento.minusYears(130);
 
         assertEquals(
                 nacimiento,
@@ -255,11 +255,11 @@ class Hu02CompletoTest {
     }
 
     @Test
-    @DisplayName("HU02-19: Rechazar nacimiento anterior a 1800")
-    void nacimientoAntesDe1800() {
+    @DisplayName("HU02-19: Rechazar nacimiento anterior al límite de 130 años")
+    void nacimientoAntesDelLimite130() {
         debeRechazar(
                 () -> DeceasedRules.validateBirthDate(
-                        LocalDate.of(1799, 12, 31),
+                        fallecimiento.minusYears(130).minusDays(1),
                         fallecimiento
                 )
         );

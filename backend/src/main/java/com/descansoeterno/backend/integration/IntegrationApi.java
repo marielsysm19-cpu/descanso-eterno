@@ -54,25 +54,57 @@ public class IntegrationApi {
   return new Identity(type,number,country);
  }
  @PostMapping("/documents/lookup") public Map<String,Object> lookup(@RequestBody Map<String,Object> p,HttpServletRequest r){
-  Map<String,Object> u=user(r);allowed(u,"clients");
+  Map<String,Object> u=user(r);boolean deceased="deceased".equals(p.get("scope"));allowed(u,deceased?"deceased":"clients");
   String type=str(p,"documentType",20,true),number=DocumentRules.normalize(str(p,"document",20,true));
-  require(List.of("DNI","CE","RUC").contains(type)&&DocumentRules.valid(type,number,true),"Documento inválido o consulta no disponible");
-  String token=System.getenv("FACTILIZA_TOKEN");
-  if(token==null||token.isBlank())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Consulta externa no configurada; registra los datos manualmente");
+  require((deceased?List.of("DNI","CE"):List.of("DNI","CE","RUC")).contains(type)&&DocumentRules.valid(type,number,true),"Documento inválido o consulta no disponible");
   HttpSession session=r.getSession(false);
+  String evidenceKey="deceasedLookup:"+type+":"+number;
+  if(deceased){Object previousKey=session.getAttribute("deceasedLookupKey");if(previousKey instanceof String key)session.removeAttribute(key);session.setAttribute("deceasedLookupKey",evidenceKey);}
+  String token=System.getenv("FACTILIZA_TOKEN");
+  if(token==null||token.isBlank()){
+   if(deceased)session.setAttribute(evidenceKey,new DeceasedEvidence("NO_DISPONIBLE","","",System.currentTimeMillis()));
+   throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Consulta externa no configurada; registra los datos manualmente");
+  }
   synchronized(session){long now=System.currentTimeMillis();Object last=session.getAttribute("documentLookupAt");if(last instanceof Long previous&&now-previous<1500)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Espera un momento antes de consultar nuevamente");session.setAttribute("documentLookupAt",now);}
   String endpoint=switch(type){case "DNI"->"dni";case "CE"->"cee";default->"ruc";};
   try{
    var request=java.net.http.HttpRequest.newBuilder(java.net.URI.create("https://api.factiliza.com/v1/"+endpoint+"/info/"+number)).timeout(java.time.Duration.ofSeconds(8)).header("Authorization","Bearer "+token.trim()).header("Accept","application/json").GET().build();
    var response=java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(4)).build().send(request,java.net.http.HttpResponse.BodyHandlers.ofString());
-   if(response.statusCode()==404||response.statusCode()==400)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Consulta sin resultado; verifica el documento o registra manualmente");
+   if(response.statusCode()==404||(!deceased&&response.statusCode()==400))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Consulta sin resultado; verifica el documento o registra manualmente");
    if(response.statusCode()!=200)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Consulta externa no disponible; registra manualmente");
    var root=new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.body());var data=root.path("data");
    if(root.path("status").asInt()!=200||!number.equals(data.path("numero").asText("")))throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Respuesta de consulta no verificable; registra manualmente");
    String name=type.equals("RUC")?data.path("nombre_o_razon_social").asText(""):String.join(" ",data.path("nombres").asText(""),data.path("apellido_paterno").asText(""),data.path("apellido_materno").asText("")).trim().replaceAll("\\s+"," ");
    if(name.isBlank()||name.length()>150)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Nombre no disponible; registra manualmente");
+   if(deceased){
+    String first=data.path("nombres").asText("").trim().split("\\s+")[0];
+    String surname=data.path("apellido_paterno").asText("").trim();
+    if(surname.isBlank())surname=data.path("apellido_materno").asText("").trim();
+    try{first=DeceasedRules.namePart(first);surname=DeceasedRules.namePart(surname);}catch(ResponseStatusException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"La entidad no proporcionó nombres utilizables");}
+    session.setAttribute(evidenceKey,new DeceasedEvidence("VERIFICADO",first,surname,System.currentTimeMillis()));
+    return Map.of("name",name,"firstName",first,"firstSurname",surname);
+   }
    return Map.of("name",name);
-  }catch(ResponseStatusException ex){throw ex;}catch(InterruptedException ex){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Consulta interrumpida; registra manualmente");}catch(Exception ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Consulta externa no disponible; registra manualmente");}
+  }catch(ResponseStatusException ex){if(deceased){String status=ex.getStatusCode().value()==404?"NO_ENCONTRADO":"NO_DISPONIBLE";session.setAttribute(evidenceKey,new DeceasedEvidence(status,"","",System.currentTimeMillis()));}throw ex;}catch(InterruptedException ex){Thread.currentThread().interrupt();if(deceased)session.setAttribute(evidenceKey,new DeceasedEvidence("NO_DISPONIBLE","","",System.currentTimeMillis()));throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Consulta interrumpida; registra manualmente");}catch(Exception ex){if(deceased)session.setAttribute(evidenceKey,new DeceasedEvidence("NO_DISPONIBLE","","",System.currentTimeMillis()));throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Consulta externa no disponible; registra manualmente");}
+ }
+ record DeceasedEvidence(String status,String first,String surname,long at){}
+ void checkDeceasedEvidence(Map<String,Object> p,Map<String,Object> old,HttpServletRequest r){
+  String type=str(p,"documentType",20,true),num=DocumentRules.normalize(str(p,"document",20,true)),country=str(p,"documentCountry",2,false).toUpperCase(Locale.ROOT);
+  String first=DeceasedRules.namePart(str(p,"firstName",40,true)),surname=DeceasedRules.namePart(str(p,"firstSurname",40,true));
+  String status=choice(p,"identityStatus","VERIFICADO","NO_ENCONTRADO","NO_DISPONIBLE","PASAPORTE_MANUAL","LEGADO");
+  boolean same=type.equals(value(old,"document_type"))&&num.equalsIgnoreCase(value(old,"document"))&&country.equals(value(old,"document_country"));
+  String previous=value(old,"identity_status");
+  if(same&&previous.equals("VERIFICADO")){
+   require(status.equals("VERIFICADO"),"No se puede retirar una identidad verificada");
+   require(first.equals(value(old,"first_name"))&&surname.equals(value(old,"first_surname")),"Nombre y apellido verificados no se pueden modificar");return;
+  }
+  if(same&&status.equals(previous)&&!status.equals("VERIFICADO"))return;
+  if(type.equals("PASAPORTE")){require(status.equals("PASAPORTE_MANUAL"),"Pasaporte requiere registro manual");return;}
+  Object result=r.getSession(false).getAttribute("deceasedLookup:"+type+":"+num);
+  require(result instanceof DeceasedEvidence,"Consulta primero el documento");
+  DeceasedEvidence evidence=(DeceasedEvidence)result;
+  require(System.currentTimeMillis()-evidence.at()<900000&&status.equals(evidence.status()),"Consulta vencida o estado de identidad inválido; vuelve a consultar");
+  if(status.equals("VERIFICADO"))require(first.equals(evidence.first())&&surname.equals(evidence.surname()),"Los nombres deben coincidir con la entidad");
  }
  static BigDecimal amount(Map<String,Object> p,String k){try{BigDecimal n=new BigDecimal(String.valueOf(p.get(k))).setScale(2,RoundingMode.UNNECESSARY);require(n.signum()>0&&n.compareTo(new BigDecimal("99999999.99"))<=0,"Monto fuera de rango");return n;}catch(ArithmeticException|NumberFormatException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Monto inválido");}}
  static LocalDate date(Map<String,Object> p,String k){try{String v=req(p,k);require(v.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"),"Fecha inválida: año de cuatro dígitos");return LocalDate.parse(v);}catch(DateTimeException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Fecha inválida");}}
@@ -109,7 +141,7 @@ public class IntegrationApi {
  @PostMapping("/logout") public Map<String,Object> logout(HttpServletRequest r){HttpSession s=r.getSession(false);if(s!=null)s.invalidate();return Map.of("ok",true);}
  @GetMapping("/state") public Map<String,Object> state(HttpServletRequest r){Map<String,Object> u=user(r);boolean op=role(u).equals("Operaciones");Map<String,Object> d=new LinkedHashMap<>();
   d.put("clients",db.queryForList(op?"select id,name from clients order by created,id":"select id,name,document,document_type as \"documentType\",document_country as \"documentCountry\",phone,email,address,service_id as \"serviceId\",source,contact_method as \"contactMethod\",funnel_stage as \"funnelStage\",created::text as created,coalesce(photo,'') photo,latitude,longitude from clients order by created,id"));
-  d.put("deceased",db.queryForList(op?"select id,name,client_id as \"clientId\" from deceased":"select id,name,document,document_type as \"documentType\",document_country as \"documentCountry\",death_date::text as \"deathDate\",birth_date::text as \"birthDate\",death_place as \"deathPlace\",relationship,certificate_reference as \"certificateReference\",client_id as \"clientId\" from deceased"));
+  d.put("deceased",db.queryForList(op?"select id,name,client_id as \"clientId\" from deceased":"select id,name,document,document_type as \"documentType\",document_country as \"documentCountry\",death_date::text as \"deathDate\",birth_date::text as \"birthDate\",death_place as \"deathPlace\",first_name as \"firstName\",first_surname as \"firstSurname\",gender,identity_status as \"identityStatus\",death_latitude as \"deathLatitude\",death_longitude as \"deathLongitude\",relationship,certificate_reference as \"certificateReference\",client_id as \"clientId\" from deceased"));
   d.put("resources",db.queryForList("select id,name,kind,capacity,buffer_minutes as \"bufferMinutes\",active,case when kind='CONSUMIBLE' then capacity-(select count(*) from reservation_resources rr join reservations r on r.id=rr.reservation_id where rr.resource_id=resources.id and r.status<>'Cancelada') else null end as available from resources order by name"));
  List<Map<String,Object>> services=db.queryForList("select id,name,description,price,active,duration_minutes as \"durationMinutes\",service_kind as \"serviceKind\" from services order by name");
  for(Map<String,Object> svc:services)svc.put("resourceIds",db.queryForList("select resource_id from service_resources where service_id=? order by resource_id",String.class,svc.get("id")));d.put("services",services);
@@ -129,16 +161,20 @@ public class IntegrationApi {
   if(existing!=null){require(name.equals(value(existing,"name"))&&ph.equals(value(existing,"phone"))&&reason.equals(value(existing,"reason"))&&message.equals(value(existing,"message")),"Solicitud ya registrada; no se puede reutilizar el identificador con otros datos");return Map.of("id",i);}
   db.update("insert into assistance_requests(id,name,phone,reason,message) values(?,?,?,?,?)",i,name,ph,reason,message);audit(Map.of("id","PUBLICO"),"requests",i,"CREATE");return Map.of("id",i);
  }
- @PostMapping("/{module}") @Transactional public Map<String,Object> create(@PathVariable String module,@RequestBody Map<String,Object> p,HttpServletRequest r){Map<String,Object> u=user(r);allowed(u,module);lock();save(module,null,p,u);return state(r);}
- @PutMapping("/{module}/{id}") @Transactional public Map<String,Object> update(@PathVariable String module,@PathVariable String id,@RequestBody Map<String,Object> p,HttpServletRequest r){Map<String,Object> u=user(r);allowed(u,module);lock();save(module,id,p,u);return state(r);}
+ @PostMapping("/{module}") @Transactional public Map<String,Object> create(@PathVariable String module,@RequestBody Map<String,Object> p,HttpServletRequest r){Map<String,Object> u=user(r);allowed(u,module);lock();if(module.equals("deceased"))checkDeceasedEvidence(p,Map.of(),r);save(module,null,p,u);return state(r);}
+ @PutMapping("/{module}/{id}") @Transactional public Map<String,Object> update(@PathVariable String module,@PathVariable String id,@RequestBody Map<String,Object> p,HttpServletRequest r){Map<String,Object> u=user(r);allowed(u,module);lock();if(module.equals("deceased"))checkDeceasedEvidence(p,ref("deceased",id),r);save(module,id,p,u);return state(r);}
  void save(String m,String i,Map<String,Object> p,Map<String,Object> u){boolean fresh=i==null;switch(m){
  case "clients" -> {String n=req(p,"name"),ph=phone(p),e=email(p),a=str(p,"address",250,true),s=req(p,"serviceId"),src=choice(p,"source","Facebook","Instagram","TikTok","Google","Recomendación","Volante","Otro"),cm=choice(p,"contactMethod","Llamada","WhatsApp","Correo","Presencial"),fs=fresh?"Entrante":choice(p,"funnelStage","Entrante","Interesado","Ofertado","Ganado","Perdido");Map<String,Object> svc=ref("services",s);Map<String,Object> old=fresh?Map.of():ref("clients",i);Identity identity=identity(p,old,true);String d=identity.number();if(!fresh&&!value(old,"document_type").equals("LEGADO")&&(!d.equalsIgnoreCase(value(old,"document"))||!identity.type().equals(value(old,"document_type"))||!identity.country().equals(value(old,"document_country"))))deny(role(u).equals("Administrador"));if(!identity.type().equals("RUC"))personName(n,value(old,"name"));require(identity.type().equals("RUC")||n.split("\\s+").length>=2,"Ingresa nombre y apellido");BigDecimal[] loc=coordinates(p,old,a,value(old,"address"),"latitude","longitude","latitude","longitude");require(Boolean.TRUE.equals(svc.get("active"))||s.equals(old.get("service_id")),"Servicio inactivo");String photo=p.containsKey("photo")?str(p,"photo",1400000,false):value(old,"photo");require(photo.isEmpty()||Pattern.matches("data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+",photo),"Imagen inválida");if(fresh){i=id("CL");db.update("insert into clients(id,name,document,document_type,document_country,phone,email,address,service_id,source,contact_method,funnel_stage,created,photo,latitude,longitude) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",i,n,d,identity.type(),identity.country(),ph,e,a,s,src,cm,fs,today(),photo,loc[0],loc[1]);}else db.update("update clients set name=?,document=?,document_type=?,document_country=?,phone=?,email=?,address=?,service_id=?,source=?,contact_method=?,funnel_stage=?,photo=?,latitude=?,longitude=? where id=?",n,d,identity.type(),identity.country(),ph,e,a,s,src,cm,fs,photo,loc[0],loc[1],i);}
  case "deceased" -> {
    Map<String,Object> old=fresh?Map.of():ref("deceased",i);
-   String n=DeceasedRules.normalizeName(str(p,"name",150,true));
+   String first=DeceasedRules.namePart(str(p,"firstName",40,true)),surname=DeceasedRules.namePart(str(p,"firstSurname",40,true));
+   String n=DeceasedRules.normalizeName(first+" "+surname);
+   String gender=choice(p,"gender","Masculino","Femenino","Otro","No determinado");
+   String identityStatus=choice(p,"identityStatus","VERIFICADO","NO_ENCONTRADO","NO_DISPONIBLE","PASAPORTE_MANUAL","LEGADO");
    String c=req(p,"clientId");
    Identity identity=identity(p,old,false);
    String d=identity.number();
+   require(DeceasedRules.validPassport(identity.type(),identity.country(),d),"Número de pasaporte inválido para el país emisor");
    if(!fresh && !value(old,"document_type").equals("LEGADO")
        && (!d.equalsIgnoreCase(value(old,"document"))
        || !identity.type().equals(value(old,"document_type"))
@@ -149,22 +185,23 @@ public class IntegrationApi {
    LocalDate dd=DeceasedRules.validateDeathDate(date(p,"deathDate"),today(),fresh,previousDeath);
    LocalDate birth=DeceasedRules.validateBirthDate(optionalDate(p,"birthDate"),dd);
    String place=DeceasedRules.validateOptionalText(str(p,"deathPlace",250,false),"Lugar de fallecimiento",250);
+   BigDecimal[] location=coordinates(p,old,place,value(old,"death_place"),"deathLatitude","deathLongitude","death_latitude","death_longitude");
    String relationship=DeceasedRules.validateRelationship(str(p,"relationship",80,false));
    String certificate=DeceasedRules.validateOptionalText(str(p,"certificateReference",80,false),"Referencia del certificado",80);
    Map<String,Object> client=ref("clients",c);
    require(client!=null,"Selecciona un cliente responsable existente");
    if(fresh) {
      i=id("FA");
-     db.update("insert into deceased(id,name,document,document_type,document_country,death_date,client_id,birth_date,death_place,relationship,certificate_reference) values(?,?,?,?,?,?,?,?,?,?,?)",
-       i,n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate);
+     db.update("insert into deceased(id,name,document,document_type,document_country,death_date,client_id,birth_date,death_place,relationship,certificate_reference,first_name,first_surname,gender,identity_status,death_latitude,death_longitude) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+       i,n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate,first,surname,gender,identityStatus,location[0],location[1]);
    } else {
      Integer confirmed=db.queryForObject("select count(*) from reservations where deceased_id=? and status in ('En preparación','En ceremonia','Finalizado')",Integer.class,i);
      require(confirmed==0 || (!place.isBlank()&&!relationship.isBlank()&&!certificate.isBlank()),
        "No retires el lugar, parentesco ni referencia del certificado de un servicio confirmado");
      Integer invalidDates=db.queryForObject("select (select count(*) from reservations where deceased_id=? and reservation_date<?)+(select count(*) from pickup_requests where deceased_id=? and scheduled_at::date<?)",Integer.class,i,dd,i,dd);
      require(invalidDates==0,"La fecha de fallecimiento no puede ser posterior a un servicio o recojo registrado");
-     db.update("update deceased set name=?,document=?,document_type=?,document_country=?,death_date=?,client_id=?,birth_date=?,death_place=?,relationship=?,certificate_reference=? where id=?",
-       n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate,i);
+     db.update("update deceased set name=?,document=?,document_type=?,document_country=?,death_date=?,client_id=?,birth_date=?,death_place=?,relationship=?,certificate_reference=?,first_name=?,first_surname=?,gender=?,identity_status=?,death_latitude=?,death_longitude=? where id=?",
+       n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate,first,surname,gender,identityStatus,location[0],location[1],i);
    }
  }
  case "resources" -> {
