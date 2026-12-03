@@ -158,6 +158,46 @@ def t_deceased():
     ids['deceased']=find('deceased',name=N['deceased'])['id'];check(find('deceased',id=ids['deceased'])['clientId']==ids['client'],'Asociación incorrecta')
     expect(page.locator('#deceased-table tbody tr').filter(has_text=N['deceased'])).to_be_visible()
 
+def t_deceased_document_map():
+    form_open('deceased','deceased')
+    set_fields(documentType='PASAPORTE',documentCountry='US')
+    doc=field('document')
+
+    doc.press_sequentially('ABCD1234567890')
+    expect(doc).to_have_value('A12345678')
+
+    doc.fill('')
+    doc.press_sequentially('12A34567890')
+    expect(doc).to_have_value('123456789')
+
+    set_fields(documentCountry='BR')
+    doc.press_sequentially('A1BC123456789')
+    expect(doc).to_have_value('AB123456')
+
+    set_fields(documentCountry='PE')
+    doc.press_sequentially('A123B4567890')
+    expect(doc).to_have_value('123456789')
+
+    set_fields(documentType='DNI')
+    doc.press_sequentially('A123B456789')
+    expect(doc).to_have_value('12345678')
+
+    set_fields(documentType='CE')
+    doc.press_sequentially('A123B4567890')
+    expect(doc).to_have_value('123456789')
+
+    address='Lugar QA mapa '+TOKEN
+    set_fields(deathPlace=address)
+
+    iframe=page.locator('#record-form .client-map iframe')
+    expect(iframe).to_be_visible()
+    expect(iframe).to_have_attribute('src',__import__('re').compile('mapa%20'+TOKEN))
+
+    set_fields(deathPlace='')
+    expect(page.locator('#record-form .client-map .map-placeholder')).to_be_visible()
+
+    close_form()
+
 def t_death_negative():
     form_open('deceased','deceased');set_fields(documentType='PASAPORTE',documentCountry='PE',document='6'+str(int(TOKEN,16)%100000000).zfill(8),firstName='Futuro',firstSurname='QA '+NAME_TOKEN,gender='Masculino',deathDate='2099-01-01',clientId=ids['client']);check(not field('deathDate').evaluate('(e)=>e.checkValidity()'),'Fecha futura aceptada por formulario');page.locator('#record-form [type=submit]').click()
     check(not any(x['name']=='Futuro QA '+NAME_TOKEN for x in state()['deceased']),'Fecha inválida persistida')
@@ -268,6 +308,7 @@ CASES=[
 ('E2E-05','CV-9','Mapa: iframe y actualización de dirección',t_map,('E2E-04',)),
 ('E2E-06','HU03','Modificar etapa del cliente',t_client_edit,('E2E-04',)),
 ('E2E-07','CV-10','Registrar fallecido asociado al cliente',t_deceased,('E2E-04',)),
+('E2E-26','CV-10','Validar documentos y mapa del fallecido',t_deceased_document_map,('E2E-04',)),
 ('E2E-08','CV-10','Rechazar fecha de fallecimiento futura',t_death_negative,('E2E-04',)),
 ('E2E-25','CV-10','Nacimiento posterior al fallecimiento rechazado',t_birth_negative,('E2E-04',)),
 ('E2E-09','CV-16','Registrar reserva',t_reservation,('E2E-07',)),

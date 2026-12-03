@@ -250,7 +250,25 @@ function prepareDeceasedForm(current){
  const sync=()=>{const passport=t.value==='PASAPORTE',ready=!!t.value&&(!passport||!!c.value),rule=deceasedDocumentRule(t.value,c.value);c.closest('label').hidden=!passport;c.disabled=!passport;c.required=passport;if(!passport)c.value='';n.disabled=!ready;n.maxLength=rule.max;n.inputMode=rule.numeric?'numeric':'text';n.placeholder=ready?rule.hint:'Selecciona primero el tipo de documento y país si corresponde';btn.hidden=passport||!ready;btn.disabled=busy||status.value==='VERIFICADO'||!rule.pattern.test(n.value)||/^0+$/.test(n.value);n.setCustomValidity('');if(!status.value){note.textContent=!ready?'Selecciona el tipo de documento'+(passport?' y el país.':'.'):passport?rule.hint:'Consulta el documento para habilitar los nombres.';} };
  const passportReady=()=>{if(t.value==='PASAPORTE'&&c.value&&deceasedDocumentRule(t.value,c.value).pattern.test(n.value)&&!/^0+$/.test(n.value)){identity('PASAPORTE_MANUAL');note.textContent=(DECEASED_PASSPORT_FORMATS[c.value]?.length?'Formato de referencia aceptado.':'Formato nacional no verificado.')+' Sin consulta externa: coteja el documento original.';}};
  t.addEventListener('change',()=>{clear();n.value='';c.value='';sync();});c.addEventListener('change',()=>{clear();n.value='';sync();});
- n.addEventListener('input',()=>{const rule=deceasedDocumentRule(t.value,c.value);let clean='';for(const ch of n.value.toUpperCase()){if(rule.prefix.test(clean+ch))clean+=ch;}n.value=clean;clear();sync();passportReady();});
+ n.addEventListener('beforeinput',e=>{
+   if(!e.inputType?.startsWith('insert') || e.isComposing || e.data===null)return;
+   const rule=deceasedDocumentRule(t.value,c.value);
+   const start=n.selectionStart??n.value.length;
+   const end=n.selectionEnd??start;
+   const next=(n.value.slice(0,start)+e.data+n.value.slice(end)).toUpperCase();
+   if(!rule.prefix.test(next))e.preventDefault();
+ });
+ n.addEventListener('input',()=>{
+   const rule=deceasedDocumentRule(t.value,c.value);
+   let clean='';
+   for(const ch of n.value.toUpperCase()){
+     if(rule.prefix.test(clean+ch))clean+=ch;
+   }
+   n.value=clean;
+   clear();
+   sync();
+   passportReady();
+ });
  for(const input of [first,last])input.addEventListener('input',()=>{input.value=input.value.replace(/[^\p{L}\p{M} .’'\-]/gu,'').slice(0,40);});
  const lookup=async()=>{if(btn.hidden||btn.disabled)return;clear();const seq=++sequence;busy=true;sync();note.textContent='Consultando entidad…';const number=n.value,type=t.value;
   try{const res=await fetch('/api/documents/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({documentType:type,document:number,scope:'deceased'})});const result=await res.json();if(seq!==sequence||!n.isConnected||!dialog.open)return;
@@ -268,7 +286,19 @@ function prepareDeceasedForm(current){
  const place=f.deathPlace;const map=document.createElement('div');map.className='full';place.closest('label').after(map);
  map.innerHTML='<div class="deceased-location"><label>Latitud (opcional)<input name="deathLatitude" type="number" min="-90" max="90" step="0.000001" placeholder="-8.111000"></label><label>Longitud (opcional)<input name="deathLongitude" type="number" min="-180" max="180" step="0.000001" placeholder="-79.028000"></label></div><div class="deceased-location-actions"><button type="button" class="action-button" data-current-location>Usar mi ubicación actual</button><a target="_blank" rel="noopener noreferrer" data-death-map hidden>Abrir en Google Maps</a></div><small class="field-help" data-location-note>Usa el GPS solo si estás en el lugar del fallecimiento. También puedes escribir la dirección o pegar coordenadas del mapa.</small>';
  const lat=f.deathLatitude,lon=f.deathLongitude,link=map.querySelector('[data-death-map]'),locNote=map.querySelector('[data-location-note]');lat.value=current.deathLatitude??'';lon.value=current.deathLongitude??'';
- const refresh=()=>{const q=lat.value&&lon.value?`${lat.value},${lon.value}`:place.value.trim();link.hidden=!q;link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);lat.setCustomValidity(!!lat.value!==!!lon.value?'Completa ambas coordenadas.':'');lon.setCustomValidity(!!lat.value!==!!lon.value?'Completa ambas coordenadas.':'');};
+ const preview=document.createElement('div');
+ preview.className='client-map full';
+ map.before(preview);
+ let mapTimer;
+ const refresh=()=>{const q=lat.value&&lon.value?`${lat.value},${lon.value}`:place.value.trim();clearTimeout(mapTimer);
+ mapTimer=setTimeout(()=>{
+   if(preview.isConnected){
+     updateClientMap(q);
+     const iframe=preview.querySelector('iframe');
+     if(iframe)iframe.title='Mapa del lugar de fallecimiento';
+   }
+ },450);
+ link.hidden=!q;link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);lat.setCustomValidity(!!lat.value!==!!lon.value?'Completa ambas coordenadas.':'');lon.setCustomValidity(!!lat.value!==!!lon.value?'Completa ambas coordenadas.':'');};
  [lat,lon].forEach(x=>x.addEventListener('input',refresh));place.addEventListener('input',()=>{lat.value=lon.value='';refresh();});refresh();
  map.querySelector('[data-current-location]').addEventListener('click',()=>{if(!navigator.geolocation){locNote.textContent='GPS no disponible; escribe la dirección o coordenadas.';return;}if(!confirm('¿Estás físicamente en el lugar del fallecimiento?'))return;locNote.textContent='Obteniendo ubicación…';navigator.geolocation.getCurrentPosition(pos=>{if(!lat.isConnected||!dialog.open)return;lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);locNote.textContent='Coordenadas obtenidas. Verifica la ubicación en el mapa.';refresh();},()=>{if(lat.isConnected)locNote.textContent='No se pudo obtener el GPS. Escribe la dirección o coordenadas.';},{enableHighAccuracy:true,timeout:10000,maximumAge:0});});
 }
