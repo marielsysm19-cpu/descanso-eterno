@@ -154,12 +154,12 @@ def t_client_edit():
     expect(page.locator('#clients-table tbody tr').filter(has_text=N['email'])).to_contain_text('Interesado')
 
 def t_deceased():
-    form_open('deceased','deceased');set_fields(name=N['deceased'],documentType='PASAPORTE',documentCountry='PE',document='FA'+TOKEN.upper(),birthDate='1980-01-01',deathDate=TODAY.isoformat(),deathPlace='Lugar QA',relationship='Hijo/a',certificateReference='QA-'+TOKEN,clientId=ids['client']);submit('deceased')
+    form_open('deceased','deceased');set_fields(documentType='PASAPORTE',documentCountry='PE',document='5'+str(int(TOKEN,16)%100000000).zfill(8),firstName='Fallecido',firstSurname='QA '+NAME_TOKEN,gender='Masculino',birthDate='1980-01-01',deathDate=TODAY.isoformat(),deathPlace='Lugar QA',relationship='Hijo/a',certificateReference='QA-'+TOKEN,clientId=ids['client']);submit('deceased')
     ids['deceased']=find('deceased',name=N['deceased'])['id'];check(find('deceased',id=ids['deceased'])['clientId']==ids['client'],'Asociación incorrecta')
     expect(page.locator('#deceased-table tbody tr').filter(has_text=N['deceased'])).to_be_visible()
 
 def t_death_negative():
-    form_open('deceased','deceased');set_fields(name='Futuro QA '+NAME_TOKEN,documentType='PASAPORTE',documentCountry='PE',document='FUT'+TOKEN.upper(),deathDate='2099-01-01',clientId=ids['client']);check(not field('deathDate').evaluate('(e)=>e.checkValidity()'),'Fecha futura aceptada por formulario');page.locator('#record-form [type=submit]').click()
+    form_open('deceased','deceased');set_fields(documentType='PASAPORTE',documentCountry='PE',document='6'+str(int(TOKEN,16)%100000000).zfill(8),firstName='Futuro',firstSurname='QA '+NAME_TOKEN,gender='Masculino',deathDate='2099-01-01',clientId=ids['client']);check(not field('deathDate').evaluate('(e)=>e.checkValidity()'),'Fecha futura aceptada por formulario');page.locator('#record-form [type=submit]').click()
     check(not any(x['name']=='Futuro QA '+NAME_TOKEN for x in state()['deceased']),'Fecha inválida persistida')
 
 def reservation(key, hour):
@@ -253,7 +253,7 @@ def t_document_fallback():
     close_form()
 
 def t_birth_negative():
-    form_open('deceased','deceased');set_fields(documentType='PASAPORTE',documentCountry='PE',document='BN'+TOKEN.upper(),name='Nacimiento QA '+NAME_TOKEN,deathDate=TODAY.isoformat(),birthDate='2099-01-01',clientId=ids['client'])
+    form_open('deceased','deceased');set_fields(documentType='PASAPORTE',documentCountry='PE',document='7'+str(int(TOKEN,16)%100000000).zfill(8),firstName='Nacimiento',firstSurname='QA '+NAME_TOKEN,gender='Masculino',deathDate=TODAY.isoformat(),birthDate='2099-01-01',clientId=ids['client'])
     check(not field('birthDate').evaluate('(e)=>e.checkValidity()'),'Nacimiento posterior aceptado')
     close_form()
 

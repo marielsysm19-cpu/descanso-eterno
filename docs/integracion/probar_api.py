@@ -27,7 +27,7 @@ sv={'name':'Servicio prueba '+TOKEN,'description':'Prueba de integración','pric
 cl={'name':'Cliente Prueba '+NAME_TOKEN,'documentType':'PASAPORTE','documentCountry':'PE','document':'CL'+TOKEN.upper(),'phone':'+51999999999','email':TOKEN+'@example.test','address':'Dirección ficticia','serviceId':s,'source':'Otro','contactMethod':'Llamada','funnelStage':'Entrante'}
 a=find(req('clients',cl),'clients','email',cl['email'])['id'];req('clients',cl,status=409)
 req('clients/'+a,{**cl,'funnelStage':'Interesado'},'PUT')
-dd=dt.datetime.now(dt.timezone(dt.timedelta(hours=-5))).date().isoformat();de={'name':'Fallecido Prueba '+NAME_TOKEN,'documentType':'PASAPORTE','documentCountry':'PE','document':'FA'+TOKEN.upper(),'deathDate':dd,'birthDate':'1980-01-01','deathPlace':'Lugar QA','relationship':'Hijo/a','certificateReference':'QA-'+TOKEN,'clientId':a};f=find(req('deceased',de),'deceased','name',de['name'])['id'];req('deceased',{**de,'deathDate':'2099-01-01'},status=400)
+dd=dt.datetime.now(dt.timezone(dt.timedelta(hours=-5))).date().isoformat();de={'name':'Fallecido Prueba '+NAME_TOKEN,'firstName':'Fallecido','firstSurname':'Prueba '+NAME_TOKEN,'gender':'Masculino','identityStatus':'PASAPORTE_MANUAL','documentType':'PASAPORTE','documentCountry':'PE','document':'1'+str(int(TOKEN,16)%100000000).zfill(8),'deathDate':dd,'birthDate':'1980-01-01','deathPlace':'Lugar QA','relationship':'Hijo/a','certificateReference':'QA-'+TOKEN,'clientId':a};f=find(req('deceased',de),'deceased','name',de['name'])['id'];req('deceased',{**de,'deathDate':'2099-01-01'},status=400)
 future=(dt.datetime.now(dt.timezone(dt.timedelta(hours=-5))).date()+dt.timedelta(days=7)).isoformat();r={'clientId':a,'deceasedId':f,'serviceId':s,'date':future,'time':'10:00'};req('reservations',{**r,'date':'2000-01-01'},status=400)
 rid=next(x['id'] for x in req('reservations',r)['data']['reservations'] if x['clientId']==a);req('reservations',{**r,'time':'11:00'},status=400)
 req('services/'+s,{**sv,'price':1200},'PUT');out=req('reservations/'+rid,{**r,'time':'13:00'},'PUT');assert Decimal(str(find(out,'reservations','id',rid)['price']))==Decimal(1000)
@@ -68,7 +68,7 @@ req('documents/lookup',{'documentType':'DNI','document':'123'},status=401,opener
 # QA03: pasaporte con país, nacimiento, confirmación y recursos compartidos.
 req('clients',{**new,'email':uuid.uuid4().hex+'@example.test','documentCountry':''},status=400)
 req('clients',{**new,'email':uuid.uuid4().hex+'@example.test','documentCountry':'CL'}) # mismo número, país distinto
-req('deceased',{**de,'document':'XX'+TOKEN,'birthDate':'2099-01-01'},status=400)
+req('deceased',{**de,'document':'2'+str(int(TOKEN,16)%100000000).zfill(8),'birthDate':'2099-01-01'},status=400)
 req('pickups',{**pickup,'destinationAddress':pickup['pickupAddress']},status=400)
 req('pickups',pickup,status=400) # otro traslado abierto de la misma persona
 # Crear dos servicios que consumen la misma sala y el mismo stock.
@@ -78,8 +78,8 @@ stock={'name':'Ataúd QA '+TOKEN,'kind':'CONSUMIBLE','capacity':1,'bufferMinutes
 coffin=find(req('resources',stock),'resources','name',stock['name'])['id']
 sa={**sv,'name':'Integral QA '+TOKEN,'serviceKind':'INTEGRAL','resourceIds':[room,coffin],'durationMinutes':240};sid=find(req('services',sa),'services','name',sa['name'])['id']
 sb={**sa,'name':'Integral B QA '+TOKEN};sid2=find(req('services',sb),'services','name',sb['name'])['id']
-f2=find(req('deceased',{**de,'name':'Segunda Persona '+NAME_TOKEN,'document':'FB'+TOKEN,'certificateReference':''}),'deceased','name','Segunda Persona '+NAME_TOKEN)['id']
-f3=find(req('deceased',{**de,'name':'Tercera Persona '+NAME_TOKEN,'document':'FC'+TOKEN}),'deceased','name','Tercera Persona '+NAME_TOKEN)['id']
+f2=find(req('deceased',{**de,'name':'Segunda Persona '+NAME_TOKEN,'firstName':'Segunda','firstSurname':'Persona '+NAME_TOKEN,'document':'3'+str(int(TOKEN,16)%100000000).zfill(8),'certificateReference':''}),'deceased','name','Segunda Persona '+NAME_TOKEN)['id']
+f3=find(req('deceased',{**de,'name':'Tercera Persona '+NAME_TOKEN,'firstName':'Tercera','firstSurname':'Persona '+NAME_TOKEN,'document':'4'+str(int(TOKEN,16)%100000000).zfill(8)}),'deceased','name','Tercera Persona '+NAME_TOKEN)['id']
 fd=(dt.date.fromisoformat(future)+dt.timedelta(days=2)).isoformat()
 plan={'clientId':a,'deceasedId':f2,'serviceId':sid,'date':fd,'time':'09:00','wakeStart':fd+'T09:00','wakeEnd':fd+'T10:00','dispositionType':'Entierro','dispositionAt':fd+'T11:00'}
 req('reservations',{**plan,'dispositionAt':fd+'T09:30'},status=400)

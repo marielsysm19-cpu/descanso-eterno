@@ -1,4 +1,4 @@
-name: Descanso Eterno - QA CI
+﻿name: Descanso Eterno - QA CI
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
 jobs:
   qa:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -105,3 +105,4 @@ jobs:
           path: qa-evidence/
           if-no-files-found: warn
           retention-days: 14
+

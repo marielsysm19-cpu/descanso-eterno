@@ -32,9 +32,9 @@ class DeceasedRulesTest {
     @Test void validatesOptionalBirthDateBoundaries() {
         LocalDate death = LocalDate.of(2020, 5, 10);
         assertNull(DeceasedRules.validateBirthDate(null, death));
-        assertEquals(LocalDate.of(1800, 1, 1), DeceasedRules.validateBirthDate(LocalDate.of(1800, 1, 1), death));
+        assertEquals(death.minusYears(130), DeceasedRules.validateBirthDate(death.minusYears(130), death));
         assertEquals(death, DeceasedRules.validateBirthDate(death, death));
-        assertThrows(ResponseStatusException.class, () -> DeceasedRules.validateBirthDate(LocalDate.of(1799, 12, 31), death));
+        assertThrows(ResponseStatusException.class, () -> DeceasedRules.validateBirthDate(death.minusYears(130).minusDays(1), death));
         assertThrows(ResponseStatusException.class, () -> DeceasedRules.validateBirthDate(death.plusDays(1), death));
     }
 
@@ -44,5 +44,20 @@ class DeceasedRulesTest {
         assertThrows(ResponseStatusException.class, () -> DeceasedRules.validateRelationship("Amigo"));
         assertEquals("Hospital", DeceasedRules.validateOptionalText(" Hospital ", "Lugar", 250));
         assertThrows(ResponseStatusException.class, () -> DeceasedRules.validateOptionalText("x".repeat(251), "Lugar", 250));
+    }
+    @Test void validatesIdentityPartsAndPassportFormats() {
+        assertEquals("De la Cruz", DeceasedRules.namePart(" De la Cruz "));
+        assertEquals("A".repeat(40), DeceasedRules.namePart("A".repeat(40)));
+        assertThrows(ResponseStatusException.class, () -> DeceasedRules.namePart("A".repeat(41)));
+        assertThrows(ResponseStatusException.class, () -> DeceasedRules.namePart("Juan123"));
+        assertTrue(DeceasedRules.validPassport("PASAPORTE", "VE", "012345678"));
+        assertFalse(DeceasedRules.validPassport("PASAPORTE", "VE", "A12345678"));
+        assertTrue(DeceasedRules.validPassport("PASAPORTE", "US", "A12345678"));
+        assertFalse(DeceasedRules.validPassport("PASAPORTE", "US", "12A345678"));
+        assertTrue(DeceasedRules.validPassport("PASAPORTE", "CO", "AS123456"));
+        assertFalse(DeceasedRules.validPassport("PASAPORTE", "CO", "1234567"));
+        assertTrue(DeceasedRules.validPassport("PASAPORTE", "FR", "12AB34567"));
+        assertFalse(DeceasedRules.validPassport("PASAPORTE", "FR", "AB1234567"));
+        assertTrue(DeceasedRules.validPassport("PASAPORTE", "VE", "12345678"));
     }
 }
