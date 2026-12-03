@@ -133,10 +133,40 @@ public class IntegrationApi {
  @PutMapping("/{module}/{id}") @Transactional public Map<String,Object> update(@PathVariable String module,@PathVariable String id,@RequestBody Map<String,Object> p,HttpServletRequest r){Map<String,Object> u=user(r);allowed(u,module);lock();save(module,id,p,u);return state(r);}
  void save(String m,String i,Map<String,Object> p,Map<String,Object> u){boolean fresh=i==null;switch(m){
  case "clients" -> {String n=req(p,"name"),ph=phone(p),e=email(p),a=str(p,"address",250,true),s=req(p,"serviceId"),src=choice(p,"source","Facebook","Instagram","TikTok","Google","Recomendación","Volante","Otro"),cm=choice(p,"contactMethod","Llamada","WhatsApp","Correo","Presencial"),fs=fresh?"Entrante":choice(p,"funnelStage","Entrante","Interesado","Ofertado","Ganado","Perdido");Map<String,Object> svc=ref("services",s);Map<String,Object> old=fresh?Map.of():ref("clients",i);Identity identity=identity(p,old,true);String d=identity.number();if(!fresh&&!value(old,"document_type").equals("LEGADO")&&(!d.equalsIgnoreCase(value(old,"document"))||!identity.type().equals(value(old,"document_type"))||!identity.country().equals(value(old,"document_country"))))deny(role(u).equals("Administrador"));if(!identity.type().equals("RUC"))personName(n,value(old,"name"));require(identity.type().equals("RUC")||n.split("\\s+").length>=2,"Ingresa nombre y apellido");BigDecimal[] loc=coordinates(p,old,a,value(old,"address"),"latitude","longitude","latitude","longitude");require(Boolean.TRUE.equals(svc.get("active"))||s.equals(old.get("service_id")),"Servicio inactivo");String photo=p.containsKey("photo")?str(p,"photo",1400000,false):value(old,"photo");require(photo.isEmpty()||Pattern.matches("data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+",photo),"Imagen inválida");if(fresh){i=id("CL");db.update("insert into clients(id,name,document,document_type,document_country,phone,email,address,service_id,source,contact_method,funnel_stage,created,photo,latitude,longitude) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",i,n,d,identity.type(),identity.country(),ph,e,a,s,src,cm,fs,today(),photo,loc[0],loc[1]);}else db.update("update clients set name=?,document=?,document_type=?,document_country=?,phone=?,email=?,address=?,service_id=?,source=?,contact_method=?,funnel_stage=?,photo=?,latitude=?,longitude=? where id=?",n,d,identity.type(),identity.country(),ph,e,a,s,src,cm,fs,photo,loc[0],loc[1],i);}
- case "deceased" -> {String n=req(p,"name"),c=req(p,"clientId");Map<String,Object> old=fresh?Map.of():ref("deceased",i);Identity identity=identity(p,old,false);String d=identity.number();if(!fresh&&!value(old,"document_type").equals("LEGADO")&&(!d.equalsIgnoreCase(value(old,"document"))||!identity.type().equals(value(old,"document_type"))||!identity.country().equals(value(old,"document_country"))))deny(role(u).equals("Administrador"));personName(n,value(old,"name"));LocalDate dd=date(p,"deathDate");require(!dd.isAfter(today()),"Fecha de fallecimiento futura");require(dd.getYear()>=1900||(!fresh&&dd.toString().equals(value(old,"death_date"))),"Fecha de fallecimiento anterior a 1900: verifica el año");LocalDate birth=optionalDate(p,"birthDate");require(FuneralRules.birthValid(birth,dd),"Nacimiento posterior al fallecimiento o año de nacimiento inválido");
- String place=str(p,"deathPlace",250,false),relationship=str(p,"relationship",80,false),certificate=str(p,"certificateReference",80,false);
- require(relationship.isEmpty()||List.of("Cónyuge","Hijo/a","Padre/madre","Hermano/a","Otro familiar","Representante autorizado").contains(relationship),"Parentesco o relación inválida");
- ref("clients",c);if(fresh){i=id("FA");db.update("insert into deceased(id,name,document,document_type,document_country,death_date,client_id,birth_date,death_place,relationship,certificate_reference) values(?,?,?,?,?,?,?,?,?,?,?)",i,n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate);}else {ref("deceased",i);Integer confirmed=db.queryForObject("select count(*) from reservations where deceased_id=? and status in ('En preparación','En ceremonia','Finalizado')",Integer.class,i);require(confirmed==0||!place.isBlank()&&!relationship.isBlank()&&!certificate.isBlank(),"No retires documentación o relación de un servicio confirmado");Integer invalidDates=db.queryForObject("select (select count(*) from reservations where deceased_id=? and reservation_date<?)+(select count(*) from pickup_requests where deceased_id=? and scheduled_at::date<?)",Integer.class,i,dd,i,dd);require(invalidDates==0,"La fecha de fallecimiento es posterior a un servicio o recojo registrado");db.update("update deceased set name=?,document=?,document_type=?,document_country=?,death_date=?,client_id=?,birth_date=?,death_place=?,relationship=?,certificate_reference=? where id=?",n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate,i);}}
+ case "deceased" -> {
+   Map<String,Object> old=fresh?Map.of():ref("deceased",i);
+   String n=DeceasedRules.normalizeName(str(p,"name",150,true));
+   String c=req(p,"clientId");
+   Identity identity=identity(p,old,false);
+   String d=identity.number();
+   if(!fresh && !value(old,"document_type").equals("LEGADO")
+       && (!d.equalsIgnoreCase(value(old,"document"))
+       || !identity.type().equals(value(old,"document_type"))
+       || !identity.country().equals(value(old,"document_country")))) {
+     deny(role(u).equals("Administrador"));
+   }
+   LocalDate previousDeath=fresh?null:LocalDate.parse(value(old,"death_date"));
+   LocalDate dd=DeceasedRules.validateDeathDate(date(p,"deathDate"),today(),fresh,previousDeath);
+   LocalDate birth=DeceasedRules.validateBirthDate(optionalDate(p,"birthDate"),dd);
+   String place=DeceasedRules.validateOptionalText(str(p,"deathPlace",250,false),"Lugar de fallecimiento",250);
+   String relationship=DeceasedRules.validateRelationship(str(p,"relationship",80,false));
+   String certificate=DeceasedRules.validateOptionalText(str(p,"certificateReference",80,false),"Referencia del certificado",80);
+   Map<String,Object> client=ref("clients",c);
+   require(client!=null,"Selecciona un cliente responsable existente");
+   if(fresh) {
+     i=id("FA");
+     db.update("insert into deceased(id,name,document,document_type,document_country,death_date,client_id,birth_date,death_place,relationship,certificate_reference) values(?,?,?,?,?,?,?,?,?,?,?)",
+       i,n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate);
+   } else {
+     Integer confirmed=db.queryForObject("select count(*) from reservations where deceased_id=? and status in ('En preparación','En ceremonia','Finalizado')",Integer.class,i);
+     require(confirmed==0 || (!place.isBlank()&&!relationship.isBlank()&&!certificate.isBlank()),
+       "No retires el lugar, parentesco ni referencia del certificado de un servicio confirmado");
+     Integer invalidDates=db.queryForObject("select (select count(*) from reservations where deceased_id=? and reservation_date<?)+(select count(*) from pickup_requests where deceased_id=? and scheduled_at::date<?)",Integer.class,i,dd,i,dd);
+     require(invalidDates==0,"La fecha de fallecimiento no puede ser posterior a un servicio o recojo registrado");
+     db.update("update deceased set name=?,document=?,document_type=?,document_country=?,death_date=?,client_id=?,birth_date=?,death_place=?,relationship=?,certificate_reference=? where id=?",
+       n,d,identity.type(),identity.country(),dd,c,birth,place,relationship,certificate,i);
+   }
+ }
  case "resources" -> {
    deny(role(u).equals("Administrador"));String n=req(p,"name"),kind=choice(p,"kind","REUTILIZABLE","CONSUMIBLE");int capacity=whole(p,"capacity",0,100000),buffer=whole(p,"bufferMinutes",0,1440);boolean ac=active(p);require(!kind.equals("CONSUMIBLE")||buffer==0,"Los consumibles no tienen tiempo de preparación");
    if(fresh){i=id("RE");db.update("insert into resources(id,name,kind,capacity,buffer_minutes,active) values(?,?,?,?,?,?)",i,n,kind,capacity,buffer,ac);}
