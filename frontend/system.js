@@ -283,24 +283,44 @@ function prepareDeceasedForm(current){
  if(current.documentType&&current.document){const words=(current.name||'').trim().split(/\s+/);first.value=current.firstName||words[0]||'';last.value=current.firstSurname||'';identity(current.identityStatus==='VERIFICADO'?'VERIFICADO':current.identityStatus||'LEGADO',current.identityStatus==='VERIFICADO');}
  else identity('');sync();if(status.value==='VERIFICADO')note.textContent='Identidad verificada. Nombre y apellido bloqueados.';else if(status.value==='LEGADO')note.textContent='Registro anterior: confirma el primer apellido con el documento original.';
  const d=f.deathDate,b=f.birthDate;d.value=current.deathDate||today();d.max=today();d.min=current.deathDate&&current.deathDate<'1900-01-01'?current.deathDate:'1900-01-01';const dates=()=>{b.max=d.value||today();b.min=earliestBirth(b.max);};d.addEventListener('input',dates);dates();
- const place=f.deathPlace;const map=document.createElement('div');map.className='full';place.closest('label').after(map);
- map.innerHTML='<div class="deceased-location"><label>Latitud (opcional)<input name="deathLatitude" type="number" min="-90" max="90" step="0.000001" placeholder="-8.111000"></label><label>Longitud (opcional)<input name="deathLongitude" type="number" min="-180" max="180" step="0.000001" placeholder="-79.028000"></label></div><div class="deceased-location-actions"><button type="button" class="action-button" data-current-location>Usar mi ubicación actual</button><a target="_blank" rel="noopener noreferrer" data-death-map hidden>Abrir en Google Maps</a></div><small class="field-help" data-location-note>Usa el GPS solo si estás en el lugar del fallecimiento. También puedes escribir la dirección o pegar coordenadas del mapa.</small>';
- const lat=f.deathLatitude,lon=f.deathLongitude,link=map.querySelector('[data-death-map]'),locNote=map.querySelector('[data-location-note]');lat.value=current.deathLatitude??'';lon.value=current.deathLongitude??'';
- const preview=document.createElement('div');
- preview.className='client-map full';
- map.before(preview);
- let mapTimer;
- const refresh=()=>{const q=lat.value&&lon.value?`${lat.value},${lon.value}`:place.value.trim();clearTimeout(mapTimer);
- mapTimer=setTimeout(()=>{
-   if(preview.isConnected){
-     updateClientMap(q);
-     const iframe=preview.querySelector('iframe');
-     if(iframe)iframe.title='Mapa del lugar de fallecimiento';
+ const place = f.deathPlace;
+
+ const mapContainer = document.createElement('div');
+ mapContainer.className = 'client-map full';
+ place.closest('label').insertAdjacentElement('afterend', mapContainer);
+
+ const lat = document.createElement('input');
+ lat.type = 'hidden';
+ lat.name = 'deathLatitude';
+ lat.value = current.deathLatitude ?? '';
+
+ const lon = document.createElement('input');
+ lon.type = 'hidden';
+ lon.name = 'deathLongitude';
+ lon.value = current.deathLongitude ?? '';
+
+ fields.append(lat, lon);
+
+ let timeout;
+
+ const refreshMap = () => {
+   if (place.value.trim() !== (current.deathPlace || '').trim()) {
+     lat.value = '';
+     lon.value = '';
    }
- },450);
- link.hidden=!q;link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(q);lat.setCustomValidity(!!lat.value!==!!lon.value?'Completa ambas coordenadas.':'');lon.setCustomValidity(!!lat.value!==!!lon.value?'Completa ambas coordenadas.':'');};
- [lat,lon].forEach(x=>x.addEventListener('input',refresh));place.addEventListener('input',()=>{lat.value=lon.value='';refresh();});refresh();
- map.querySelector('[data-current-location]').addEventListener('click',()=>{if(!navigator.geolocation){locNote.textContent='GPS no disponible; escribe la dirección o coordenadas.';return;}if(!confirm('¿Estás físicamente en el lugar del fallecimiento?'))return;locNote.textContent='Obteniendo ubicación…';navigator.geolocation.getCurrentPosition(pos=>{if(!lat.isConnected||!dialog.open)return;lat.value=pos.coords.latitude.toFixed(6);lon.value=pos.coords.longitude.toFixed(6);locNote.textContent='Coordenadas obtenidas. Verifica la ubicación en el mapa.';refresh();},()=>{if(lat.isConnected)locNote.textContent='No se pudo obtener el GPS. Escribe la dirección o coordenadas.';},{enableHighAccuracy:true,timeout:10000,maximumAge:0});});
+
+   clearTimeout(timeout);
+
+   timeout = setTimeout(() => {
+     if (mapContainer.isConnected) {
+       updateClientMap(place.value);
+     }
+   }, 450);
+ };
+
+ place.addEventListener('input', refreshMap);
+ updateClientMap(place.value);
+
 }
 
 const COUNTRY_CODES=['AD','AE','AF','AG','AI','AL','AM','AO','AQ','AR','AS','AT','AU','AW','AX','AZ','BA','BB','BD','BE','BF','BG','BH','BI','BJ','BL','BM','BN','BO','BQ','BR','BS','BT','BV','BW','BY','BZ','CA','CC','CD','CF','CG','CH','CI','CK','CL','CM','CN','CO','CR','CU','CV','CW','CX','CY','CZ','DE','DJ','DK','DM','DO','DZ','EC','EE','EG','EH','ER','ES','ET','FI','FJ','FK','FM','FO','FR','GA','GB','GD','GE','GF','GG','GH','GI','GL','GM','GN','GP','GQ','GR','GS','GT','GU','GW','GY','HK','HM','HN','HR','HT','HU','ID','IE','IL','IM','IN','IO','IQ','IR','IS','IT','JE','JM','JO','JP','KE','KG','KH','KI','KM','KN','KP','KR','KW','KY','KZ','LA','LB','LC','LI','LK','LR','LS','LT','LU','LV','LY','MA','MC','MD','ME','MF','MG','MH','MK','ML','MM','MN','MO','MP','MQ','MR','MS','MT','MU','MV','MW','MX','MY','MZ','NA','NC','NE','NF','NG','NI','NL','NO','NP','NR','NU','NZ','OM','PA','PE','PF','PG','PH','PK','PL','PM','PN','PR','PS','PT','PW','PY','QA','RE','RO','RS','RU','RW','SA','SB','SC','SD','SE','SG','SH','SI','SJ','SK','SL','SM','SN','SO','SR','SS','ST','SV','SX','SY','SZ','TC','TD','TF','TG','TH','TJ','TK','TL','TM','TN','TO','TR','TT','TV','TW','TZ','UA','UG','UM','US','UY','UZ','VA','VC','VE','VG','VI','VN','VU','WF','WS','YE','YT','ZA','ZM','ZW'];
